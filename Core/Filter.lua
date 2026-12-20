@@ -75,6 +75,11 @@ function Filter.Matches(rule, itemID)
     return true
 end
 
+function Filter.Constrained(rule)
+    return rule.quality ~= nil or rule.classID ~= nil or rule.subclassID ~= nil
+        or rule.equipLoc ~= nil or rule.levelMax ~= nil or rule.priceMax ~= nil
+end
+
 local function ceilingCovers(limit, other)
     if limit == nil then return true end
     return other ~= nil and limit >= other

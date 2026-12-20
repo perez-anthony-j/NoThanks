@@ -98,11 +98,20 @@ function Storage.SetRuleScope(rule, scoped)
     Storage.character.ownRules[rule.id] = scoped or nil
 end
 
-function Storage.AddRule(rule, scoped)
+local function register(rule, scoped)
     rule.id = Storage.account.nextRuleID
     Storage.account.nextRuleID = rule.id + 1
     Storage.SetRuleScope(rule, scoped)
+end
+
+function Storage.AddRule(rule, scoped)
+    register(rule, scoped)
     table.insert(allRules(), 1, rule)
+end
+
+function Storage.AppendRule(rule)
+    register(rule)
+    table.insert(allRules(), rule)
 end
 
 function Storage.MoveRule(id, delta)
