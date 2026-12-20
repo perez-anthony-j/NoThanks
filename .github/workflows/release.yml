@@ -1,21 +1,63 @@
 name: Release
+run-name: Release
 
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  release:
+  version:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.collect.outputs.version }}
+    steps:
+      - name: Check the branch
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Run the release on main."; exit 1; }
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Collect the change files
+        id: collect
+        run: |
+          version=$(tools/collect-changes.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version $version"
+
+      - name: Commit and tag
+        env:
+          VERSION: ${{ steps.collect.outputs.version }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::Tag v$VERSION already exists."
+            exit 1
+          fi
+          git add -A CHANGELOG.md changes
+          git -c user.name="github-actions[bot]" -c user.email="41898299+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Release $VERSION"
+          git -c user.name="github-actions[bot]" -c user.email="41898299+github-actions[bot]@users.noreply.github.com" \
+            tag -a "v$VERSION" -m "v$VERSION"
+          git push --atomic origin main "refs/tags/v$VERSION"
+
+  package:
+    needs: version
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: v${{ needs.version.outputs.version }}
           fetch-depth: 0
       - uses: BigWigsMods/packager@v2
         env:

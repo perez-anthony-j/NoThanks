@@ -9,6 +9,8 @@ ignore:
   - spike
   - .github
   - .pkgmeta
+  - changes
+  - tools
 
 externals:
   Libs/LibStub: https://repos.wowace.com/wow/ace3/trunk/LibStub

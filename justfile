@@ -1,60 +1,23 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-release_branch := "main"
+branch := `git rev-parse --abbrev-ref HEAD | tr -c 'a-zA-Z0-9\n' '-'`
 
-# Show the version the next release would tag.
-version:
+[private]
+default:
+    @just --list
+
+# Create a change file in changes/ (default bump: patch, default name: the branch)
+change bump="patch" name=branch:
     #!/usr/bin/env bash
     set -euo pipefail
-    sed -n 's/^## \+//p' CHANGELOG.md | head -1
+    [[ "{{bump}}" =~ ^(patch|minor|major)$ ]] || { echo "error: bump must be patch, minor or major" >&2; exit 1; }
+    mkdir -p changes
+    file="changes/{{name}}.md"
+    n=2
+    while [[ -e "$file" ]]; do file="changes/{{name}}-$n.md"; n=$((n + 1)); done
+    printf 'bump: %s\n\n%s\n' "{{bump}}" "- Replace this line with the change details." > "$file"
+    echo "Created $file. Replace the boilerplate in it with the change details, as players should read them in the changelog."
 
-# Verify the tree is ready to tag a release.
-check:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    fail() { echo "error: $1" >&2; exit 1; }
-
-    version=$(sed -n 's/^## \+//p' CHANGELOG.md | head -1)
-    [[ -n "$version" ]] || fail "no '## <version>' heading at the top of CHANGELOG.md"
-
-    body=$(awk '/^## /{n++; next} n==1' CHANGELOG.md | grep -c '[^[:space:]]' || true)
-    [[ "$body" -gt 0 ]] || fail "the $version changelog section is empty"
-
-    branch=$(git branch --show-current)
-    [[ "$branch" == "{{release_branch}}" ]] || fail "on '$branch', expected '{{release_branch}}'"
-
-    git diff --quiet && git diff --cached --quiet || fail "working tree has uncommitted changes"
-
-    ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null || fail "tag v$version already exists locally"
-
-    git fetch --quiet origin "{{release_branch}}"
-    ! git ls-remote --exit-code --tags origin "v$version" >/dev/null 2>&1 || fail "tag v$version already exists on origin"
-    git merge-base --is-ancestor HEAD "origin/{{release_branch}}" || fail "HEAD is not pushed to origin/{{release_branch}}"
-
-    echo "ready to release v$version from $(git rev-parse --short HEAD)"
-
-# Create the annotated release tag locally.
-tag: check
-    #!/usr/bin/env bash
-    set -euo pipefail
-    version=$(sed -n 's/^## \+//p' CHANGELOG.md | head -1)
-    git tag -a "v$version" -m "v$version"
-    echo "tagged v$version at $(git rev-parse --short HEAD)"
-
-# Tag and push, which triggers the packager workflow.
-release: tag
-    #!/usr/bin/env bash
-    set -euo pipefail
-    version=$(sed -n 's/^## \+//p' CHANGELOG.md | head -1)
-    git push origin "v$version"
-    echo "pushed v$version — watch: gh run watch"
-
-# Delete a local tag that has not been pushed.
-untag version:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if git ls-remote --exit-code --tags origin "v{{version}}" >/dev/null 2>&1; then
-        echo "error: v{{version}} is already on origin; delete it there deliberately" >&2
-        exit 1
-    fi
-    git tag -d "v{{version}}"
+# Start the release workflow on main
+release:
+    gh workflow run release.yml --ref main
