@@ -9,7 +9,7 @@ local VERSION = 2
 local CURRENT = "NT" .. VERSION
 local PREFIX = CURRENT .. ":"
 local QUALITY_MAX = 4
-local CEILING = 2 ^ 31
+local CEILING = ns.CEILING
 local INTENTS = { skip = true, destroy = true }
 local NUMERIC = { classID = 0, subclassID = 0, levelMax = 0, priceMax = 0 }
 
@@ -258,6 +258,7 @@ function Profiles.Import(plan, chosen)
                 for _, id in ipairs(idList(rule.whitelist)) do
                     Storage.RemoveWhitelist(rule, id)
                 end
+                Storage.SetRuleMode(rule, "test")
                 replaced = replaced + 1
             end
             for _, id in ipairs(entry.exempt) do

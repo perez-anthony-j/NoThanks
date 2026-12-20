@@ -6,4 +6,5 @@ bump: minor
 - **Import** now shows a review before it changes anything. You tick the parts you want,
   the blacklist and each rule, then press **Import**.
 - A rule you already have is not added again. If only its exempt items differ, you can
-  choose to replace yours with the ones in the string.
+  choose to replace yours with the ones in the string. That rule then goes back to Test
+  on the character doing the import.

@@ -169,9 +169,13 @@ local function emptyMessage()
     if filtering() then return ns.L.EMPTY_FILTER end
     if currentTab == "blacklist" then return ns.L.EMPTY_BLACKLIST end
     if Storage.account.lootWindow ~= "ALL" and next(Storage.History()) ~= nil then
-        return ns.L.EMPTY_WINDOW
+        return ns.L["EMPTY_" .. Storage.account.lootWindow]
     end
     return ns.L.EMPTY_LOOT
+end
+
+local function bindingClick()
+    return ns.L["QUICKADD_" .. Storage.account.quickAddBinding]
 end
 
 local function tabLabel(tab, total)
@@ -573,6 +577,7 @@ local function addSetting(page, section, control, label, body)
         end
         return y - M.rowGap
     end
+    return note
 end
 
 local function addRow(page, section, group, x)
@@ -1058,11 +1063,15 @@ local function buildOptions(parent)
         ns.L.SETTING_DESTROY_QUALITY), ns.L.SETTING_DESTROY_QUALITY)
 
     local editing = addSection(optionsPage, ns.L.SECTION_BLACKLIST)
-    addSetting(optionsPage, editing, UI.Segmented(canvas, QUICKADDS, 40,
+    local quickAddHelp
+    quickAddHelp = addSetting(optionsPage, editing, UI.Segmented(canvas, QUICKADDS, 40,
         function() return Storage.account.quickAddBinding end,
-        function(value) Storage.account.quickAddBinding = value end,
+        function(value)
+            Storage.account.quickAddBinding = value
+            quickAddHelp:SetText(string.format(ns.L.SETTING_QUICKADD_HELP, bindingClick()))
+        end,
         ns.L.SETTING_QUICKADD), ns.L.SETTING_QUICKADD,
-        ns.L.SETTING_QUICKADD_HELP)
+        string.format(ns.L.SETTING_QUICKADD_HELP, bindingClick()))
     addSetting(optionsPage, editing, buildProfileSave(canvas),
         ns.L.SETTING_PROFILES,
         ns.L.SETTING_PROFILES_HELP)
@@ -1241,8 +1250,11 @@ local function layoutRuleWindow()
 end
 
 local function priceFault()
-    local text = priceBox:GetText():gsub("%s+", "")
-    return text ~= "" and ns.Copper(text) == nil
+    local copper = ns.Copper(priceBox:GetText())
+    if copper == nil then
+        return priceBox:GetText():match("%S") and ns.L.RULE_PRICE_INVALID
+    end
+    return copper > ns.CEILING and string.format(ns.L.RULE_PRICE_OVER, ns.Money(ns.CEILING))
 end
 
 local function previewPool()
@@ -1258,7 +1270,7 @@ end
 local function syncPreview()
     if priceBox.fault then
         for index = 1, #previewRows do previewRows[index]:Hide() end
-        previewCount:SetText(ns.L.RULE_PRICE_INVALID)
+        previewCount:SetText(priceBox.fault)
         UI.Ink(previewCount, UI.C.bad)
         previewList:SetHeight(M.rowH)
         layoutRuleWindow()
@@ -1571,10 +1583,6 @@ local function actionText(action)
     if action == "destroy" then return ns.L.RULE_ACTION_DESTROY, UI.C.bad end
     if action == "flag" then return ns.L.RULE_ACTION_FLAG, UI.C.muted end
     return ns.L.RULE_ACTION_SKIP, UI.C.text
-end
-
-local function bindingClick()
-    return ns.L["QUICKADD_" .. Storage.account.quickAddBinding]
 end
 
 local function catchAction(rule, entry)
