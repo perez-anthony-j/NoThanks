@@ -13,6 +13,7 @@ ns.Destroy = {}
 ns.Minimap = {}
 ns.UI = {}
 ns.L = {}
+ns.CEILING = 2 ^ 31
 
 local UNITS = { g = 10000, s = 100, c = 1 }
 

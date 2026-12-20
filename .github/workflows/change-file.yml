@@ -1,0 +1,44 @@
+name: Change file
+run-name: Change file
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: change-file-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  change-file:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the change files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate \
+            --jq '.[] | select(.status != "removed" and (.filename | test("^changes/[^/]+\\.md$"))) | .filename')
+          [[ -n "$files" ]] || { echo "::error::This pull request has no change file. Add one with: just change"; exit 1; }
+          failed=0
+          while read -r file; do
+            if ! head -n 1 "$file" | grep -qE '^bump: (patch|minor|major)$'; then
+              echo "::error::$file must start with 'bump: patch', 'bump: minor' or 'bump: major'."
+              failed=1
+            elif ! tail -n +2 "$file" | grep -q '[^[:space:]]'; then
+              echo "::error::$file is empty. Write the change details in it."
+              failed=1
+            elif grep -qF 'Replace this line with the change details' "$file"; then
+              echo "::error::$file still has the boilerplate. Replace it with the change details."
+              failed=1
+            else
+              echo "$file"
+            fi
+          done <<< "$files"
+          exit "$failed"

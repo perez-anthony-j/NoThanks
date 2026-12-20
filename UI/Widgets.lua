@@ -535,6 +535,24 @@ function UI.Switch(parent, label, getter, setter)
     return row
 end
 
+function UI.Check(parent, size, getter, onClick)
+    local button = CreateFrame("Button", nil, parent)
+    button:SetSize(size, size)
+    UI.Fill(button, UI.C.field)
+    local edge = UI.Edge(button, UI.C.borderDim)
+    local mark = button:CreateTexture(nil, "ARTWORK")
+    mark:SetPoint("TOPLEFT", button, "TOPLEFT", 3, -3)
+    mark:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -3, 3)
+    mark:SetColorTexture(UI.C.accent[1], UI.C.accent[2], UI.C.accent[3], 1)
+    button.Apply = function()
+        mark:SetShown(getter() and true or false)
+    end
+    button:SetScript("OnClick", onClick)
+    button:SetScript("OnEnter", function() edge.Set(UI.C.accent) end)
+    UI.Unhover(button, function() edge.Set(UI.C.borderDim) end)
+    return button
+end
+
 function UI.Slider(parent, label, min, max, step, getter, setter)
     local row = CreateFrame("Frame", nil, parent)
     row:SetHeight(20)

@@ -9,9 +9,13 @@ ignore:
   - spike
   - .github
   - .pkgmeta
+  - changes
+  - tools
 
 externals:
   Libs/LibStub: https://repos.wowace.com/wow/ace3/trunk/LibStub
   Libs/CallbackHandler-1.0: https://repos.wowace.com/wow/callbackhandler/trunk/CallbackHandler-1.0
   Libs/LibDataBroker-1.1: https://github.com/tekkub/libdatabroker-1-1.git
   Libs/LibDBIcon-1.0: https://repos.wowace.com/wow/libdbicon-1-0/trunk/LibDBIcon-1.0
+  Libs/LibSerialize: https://github.com/rossnichols/LibSerialize.git
+  Libs/LibDeflate: https://github.com/SafeteeWoW/LibDeflate.git

@@ -84,7 +84,16 @@ local M = {
     profileButton = 116,
     profileAction = 62,
     transferButton = 90,
-    transferAccept = 80,
+    transferReview = 80,
+    reviewHeight = 260,
+    reviewRow = 34,
+    reviewItem = 248,
+    reviewStatus = 150,
+    reviewInclude = 56,
+    reviewCheck = 14,
+    reviewBack = 60,
+    reviewSelect = 100,
+    reviewImport = 100,
     announceTest = 54,
     ruleWidth = 400,
     ruleControl = 202,
@@ -118,12 +127,13 @@ local M = {
 local frame, listPage, tabStrip, searchBox, bulkButton, clearButton, status
 local searchQueued = false
 local windowGroup, clearHistory
-local optionsPage, rulesPage, logPage
+local optionsPage, rulesPage, logPage, reviewPage
+local review
 local tabs, swatches, conditionals = {}, {}, {}
 local currentTab = "loot"
 local qualities = {}
 local profileList, profileEmpty, profileName, profileSave
-local transferGroup, transferBox, transferAccept, transferExport
+local transferGroup, transferBox, transferReview, transferExport
 local profileRows = {}
 local syncProfiles
 local ruleQuality, previewRows = {}, {}
@@ -145,7 +155,7 @@ local whitelistList, whitelistCount
 local logRows = {}
 local logEntries = {}
 local logEmpty
-local syncRules, syncWhitelist, syncLog, applyRuleScale
+local syncRules, syncWhitelist, syncLog, syncReview, applyRuleScale
 
 local function trim(value)
     return value:match("^%s*(.-)%s*$")
@@ -159,9 +169,13 @@ local function emptyMessage()
     if filtering() then return ns.L.EMPTY_FILTER end
     if currentTab == "blacklist" then return ns.L.EMPTY_BLACKLIST end
     if Storage.account.lootWindow ~= "ALL" and next(Storage.History()) ~= nil then
-        return ns.L.EMPTY_WINDOW
+        return ns.L["EMPTY_" .. Storage.account.lootWindow]
     end
     return ns.L.EMPTY_LOOT
+end
+
+local function bindingClick()
+    return ns.L["QUICKADD_" .. Storage.account.quickAddBinding]
 end
 
 local function tabLabel(tab, total)
@@ -212,7 +226,8 @@ function UI.Refresh()
     local List = UI.List
     local listed = currentTab ~= "options" and currentTab ~= "rules" and currentTab ~= "log"
     listPage:SetShown(listed)
-    optionsPage.frame:SetShown(currentTab == "options")
+    optionsPage.frame:SetShown(currentTab == "options" and not review)
+    reviewPage.frame:SetShown(currentTab == "options" and review ~= nil)
     rulesPage.frame:SetShown(currentTab == "rules")
     logPage.frame:SetShown(currentTab == "log")
     local shown, total
@@ -224,7 +239,7 @@ function UI.Refresh()
         tabs[name].SetLabel(tabLabel(name, name == currentTab and total or nil), name == currentTab)
     end
     if currentTab == "options" then
-        syncProfiles()
+        if review then syncReview() else syncProfiles() end
         reflowTabs()
         return
     end
@@ -251,6 +266,7 @@ end
 
 local function switchTab(name)
     currentTab = name
+    review = nil
     UI.List.ClearSelection()
     UI.Refresh()
 end
@@ -561,6 +577,7 @@ local function addSetting(page, section, control, label, body)
         end
         return y - M.rowGap
     end
+    return note
 end
 
 local function addRow(page, section, group, x)
@@ -694,14 +711,15 @@ function syncProfiles()
     profileEmpty:SetShown(#names == 0)
     profileList:SetHeight(math.max(M.rowH, #names * M.rowH))
     paintSave()
-    transferExport:SetEnabled(next(Storage.Blacklist()) ~= nil)
+    transferExport:SetEnabled(next(Storage.Blacklist()) ~= nil
+        or next(Storage.Rules()) ~= nil)
     relayout(optionsPage)
 end
 
 local function hideTransfer()
     transferBox:ClearFocus()
     transferBox:Hide()
-    transferAccept:Hide()
+    transferReview:Hide()
     transferGroup:SetHeight(M.rowH)
     relayout(optionsPage)
 end
@@ -709,7 +727,7 @@ end
 local function openTransfer(editable)
     transferBox.exported = not editable and Profiles.Export() or nil
     transferBox:SetText(transferBox.exported or "")
-    transferAccept:SetShown(editable)
+    transferReview:SetShown(editable)
     transferBox:Show()
     transferGroup:SetHeight(M.rowH * 2 + 6)
     relayout(optionsPage)
@@ -717,17 +735,232 @@ local function openTransfer(editable)
     if not editable then transferBox:HighlightText() end
 end
 
-local function acceptImport()
-    local added, result = Profiles.Import(transferBox:GetText())
-    if added then
-        ns.Print(string.format(ns.L.IMPORT_RESULT, added, result))
-        hideTransfer()
-        UI.List.ClearSelection()
-        ns.Resync()
-        UI.Refresh()
+local function importSummary(kind, added, rules, replaced)
+    local parts = {}
+    if added > 0 and rules > 0 then
+        parts[1] = string.format(ns.L[kind .. "_BOTH"], added, rules)
+    elseif added > 0 then
+        parts[1] = string.format(ns.L[kind .. "_ITEMS"], added)
+    elseif rules > 0 then
+        parts[1] = string.format(ns.L[kind .. "_RULES"], rules)
+    end
+    if replaced > 0 then
+        parts[#parts + 1] = string.format(ns.L[kind .. "_REPLACED"], replaced)
+    end
+    return table.concat(parts, " ")
+end
+
+local function paintReview()
+    local added, rules, replaced, open = 0, 0, 0, false
+    for index, part in ipairs(review.parts) do
+        reviewPage.rows[index].check.Apply()
+        open = open or part.selectable
+        if review.chosen[part.source] then
+            if part.source == review.plan.blacklist then
+                added = #part.source.fresh
+            elseif part.source.status == "new" then
+                rules = rules + 1
+            else
+                replaced = replaced + 1
+            end
+        end
+    end
+    local summary = importSummary("IMPORT_PLAN", added, rules, replaced)
+    if summary == "" then
+        summary = open and ns.L.IMPORT_PLAN_NONE or ns.L.IMPORT_PLAN_EMPTY
+    end
+    reviewPage.footer:SetText(summary)
+    reviewPage.import:SetEnabled(next(review.chosen) ~= nil)
+    reviewPage.all:SetEnabled(open)
+    reviewPage.none:SetEnabled(open)
+end
+
+local function reviewRow(index)
+    local row = reviewPage.rows[index]
+    if row then return row end
+    local canvas = reviewPage.canvas
+    row = CreateFrame("Frame", nil, canvas)
+    row:SetHeight(M.reviewRow)
+    row:SetPoint("TOPLEFT", canvas, "TOPLEFT", 0, -(index - 1) * M.reviewRow)
+    row:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", 0, -(index - 1) * M.reviewRow)
+    UI.Rule(row, "BOTTOM", UI.C.borderDim)
+    row.check = UI.Check(row, M.reviewCheck,
+        function() return review.chosen[row.part.source] end,
+        function()
+            review.chosen[row.part.source] = not review.chosen[row.part.source] or nil
+            paintReview()
+        end)
+    row.check:SetPoint("CENTER", row, "RIGHT", -(6 + M.reviewInclude / 2), 0)
+    row.status = UI.Text(row, "GameFontNormalSmall")
+    row.status:SetPoint("RIGHT", row, "RIGHT", -(6 + M.reviewInclude + 8), 0)
+    row.status:SetWidth(M.reviewStatus)
+    row.status:SetJustifyH("LEFT")
+    row.status:SetWordWrap(true)
+    row.label = UI.Text(row, "GameFontNormalSmall")
+    row.label:SetWidth(M.reviewItem)
+    row.label:SetJustifyH("LEFT")
+    row.label:SetWordWrap(false)
+    row.detail = UI.Text(row, "GameFontNormalSmall")
+    row.detail:SetPoint("LEFT", row, "LEFT", 6, -7)
+    row.detail:SetWidth(M.reviewItem)
+    row.detail:SetJustifyH("LEFT")
+    row.detail:SetWordWrap(false)
+    reviewPage.rows[index] = row
+    return row
+end
+
+function syncReview()
+    for index, part in ipairs(review.parts) do
+        local row = reviewRow(index)
+        local dimmed = not part.selectable
+        row.part = part
+        row.label:ClearAllPoints()
+        row.label:SetPoint("LEFT", row, "LEFT", 6, part.detail and 7 or 0)
+        row.label:SetText(part.label)
+        row.detail:SetText(part.detail or "")
+        row.status:SetText(part.status)
+        UI.Ink(row.label, dimmed and UI.C.dim or UI.C.text)
+        UI.Ink(row.detail, dimmed and UI.C.dim or UI.C.muted)
+        if part.source.status == "differs" then
+            UI.Ink(row.status, UI.C.gold)
+        else
+            UI.Ink(row.status, part.selectable and UI.C.text or UI.C.dim)
+        end
+        row.check:SetShown(part.selectable)
+        row:Show()
+    end
+    for index = #review.parts + 1, #reviewPage.rows do reviewPage.rows[index]:Hide() end
+    reviewPage.span = #review.parts * M.reviewRow
+    reviewPage.canvas:SetHeight(reviewPage.span)
+    paintScroll(reviewPage)
+    paintReview()
+end
+
+local function reviewParts(plan)
+    local parts, chosen = {}, {}
+    local fresh, present = #plan.blacklist.fresh, plan.blacklist.present
+    if fresh > 0 then
+        parts[1] = {
+            source = plan.blacklist,
+            label = ns.L.TAB_BLACKLIST,
+            status = string.format(ns.L.IMPORT_STATUS_ITEMS, fresh, present),
+            selectable = true,
+        }
+        chosen[plan.blacklist] = true
+    elseif present > 0 then
+        parts[1] = {
+            source = plan.blacklist,
+            label = ns.L.TAB_BLACKLIST,
+            status = string.format(ns.L.IMPORT_STATUS_LISTED, present),
+            selectable = false,
+        }
+    end
+    for _, entry in ipairs(plan.rules) do
+        local detail = (entry.rule.intent == "destroy") and ns.L.RULE_INTENT_DESTROY
+            or ns.L.RULE_INTENT_SKIP
+        if #entry.exempt > 0 then
+            detail = string.format(ns.L.IMPORT_RULE_EXEMPT, detail, #entry.exempt)
+        end
+        parts[#parts + 1] = {
+            source = entry,
+            label = Storage.RuleLabel(entry.rule),
+            detail = detail,
+            status = ns.L["IMPORT_STATUS_" .. entry.status:upper()],
+            selectable = entry.status ~= "same",
+        }
+        if entry.status == "new" then chosen[entry] = true end
+    end
+    return parts, chosen
+end
+
+local function reviewImport()
+    local plan, fault = Profiles.Read(transferBox:GetText())
+    if not plan then
+        ns.Print(ns.L["IMPORT_" .. fault])
         return
     end
-    ns.Print(ns.L["IMPORT_" .. result])
+    review = { plan = plan }
+    review.parts, review.chosen = reviewParts(plan)
+    reviewPage.offset = 0
+    hideTransfer()
+    UI.Refresh()
+end
+
+local function applyImport()
+    ns.Print(importSummary("IMPORT_RESULT", Profiles.Import(review.plan, review.chosen)))
+    review = nil
+    UI.List.ClearSelection()
+    ns.Resync()
+    UI.Refresh()
+end
+
+local function selectReview(on)
+    for _, part in ipairs(review.parts) do
+        if part.selectable then review.chosen[part.source] = on or nil end
+    end
+    paintReview()
+end
+
+local function buildReview(parent)
+    reviewPage = buildScroller(parent, M.listWidth,
+        M.optionsTop - M.ruleStrip - M.columnH - M.columnGap, M.reviewHeight)
+    reviewPage.rows = {}
+    local page, panel = reviewPage.frame, reviewPage.panel
+
+    local back = UI.Button(page, ns.L.IMPORT_BACK, M.reviewBack, function()
+        review = nil
+        UI.Refresh()
+    end)
+    back:SetPoint("TOPLEFT", page, "TOPLEFT", M.pad, M.optionsTop)
+    local title = UI.Text(page, "GameFontNormal")
+    title:SetPoint("LEFT", back, "RIGHT", 10, 0)
+    title:SetWidth(M.actionWidth)
+    title:SetJustifyH("LEFT")
+    title:SetWordWrap(false)
+    title:SetText(ns.L.IMPORT_TITLE)
+    UI.Ink(title, UI.C.gold)
+
+    local headers = CreateFrame("Frame", nil, page)
+    headers:SetPoint("BOTTOMLEFT", panel, "TOPLEFT", 1, M.columnGap)
+    headers:SetSize(M.listWidth - M.scrollInset, M.columnH)
+    local item = UI.Text(headers, "GameFontDisableSmall")
+    item:SetPoint("LEFT", headers, "LEFT", 6, 0)
+    item:SetWidth(M.reviewItem)
+    item:SetJustifyH("LEFT")
+    item:SetWordWrap(false)
+    item:SetText(ns.L.COL_ITEM:upper())
+    UI.Ink(item, UI.C.dim)
+    local state = UI.Text(headers, "GameFontDisableSmall")
+    state:SetPoint("RIGHT", headers, "RIGHT", -(6 + M.reviewInclude + 8), 0)
+    state:SetWidth(M.reviewStatus)
+    state:SetJustifyH("LEFT")
+    state:SetWordWrap(false)
+    state:SetText(ns.L.IMPORT_COL_STATUS:upper())
+    UI.Ink(state, UI.C.dim)
+    local include = UI.Text(headers, "GameFontDisableSmall")
+    include:SetPoint("CENTER", headers, "RIGHT", -(6 + M.reviewInclude / 2), 0)
+    include:SetWidth(M.reviewInclude)
+    include:SetWordWrap(false)
+    include:SetText(ns.L.IMPORT_COL_INCLUDE:upper())
+    UI.Ink(include, UI.C.dim)
+
+    reviewPage.all = UI.Button(page, ns.L.IMPORT_SELECT_ALL, M.reviewSelect,
+        function() selectReview(true) end)
+    reviewPage.all:SetPoint("TOPLEFT", panel, "BOTTOMLEFT", 0, -6)
+    reviewPage.none = UI.Button(page, ns.L.IMPORT_SELECT_NONE, M.reviewSelect,
+        function() selectReview(false) end)
+    reviewPage.none:SetPoint("LEFT", reviewPage.all, "RIGHT", 8, 0)
+
+    reviewPage.import = UI.Button(page, ns.L.IMPORT, M.reviewImport, applyImport)
+    reviewPage.import:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -M.pad, M.pad)
+    reviewPage.footer = UI.Text(page, "GameFontNormalSmall")
+    reviewPage.footer:SetPoint("RIGHT", reviewPage.import, "LEFT", -12, 0)
+    reviewPage.footer:SetWidth(M.listWidth - M.reviewImport - 12)
+    reviewPage.footer:SetJustifyH("LEFT")
+    reviewPage.footer:SetWordWrap(true)
+    UI.Ink(reviewPage.footer, UI.C.muted)
+
+    reviewPage.frame:Hide()
 end
 
 local function buildProfileSave(canvas)
@@ -776,16 +1009,16 @@ local function buildTransfer(canvas)
     importButton:SetHeight(M.rowH - 2)
     importButton:SetPoint("LEFT", transferExport, "RIGHT", 8, 0)
 
-    transferAccept = UI.Button(transferGroup, ns.L.IMPORT_ACCEPT,
-        M.transferAccept, acceptImport)
-    transferAccept:SetHeight(M.rowH - 2)
-    transferAccept:SetPoint("TOPRIGHT", transferGroup, "TOPRIGHT", 0, -(M.rowH + 6))
-    transferAccept:Hide()
+    transferReview = UI.Button(transferGroup, ns.L.IMPORT_REVIEW,
+        M.transferReview, reviewImport)
+    transferReview:SetHeight(M.rowH - 2)
+    transferReview:SetPoint("TOPRIGHT", transferGroup, "TOPRIGHT", 0, -(M.rowH + 6))
+    transferReview:Hide()
 
     transferBox = CreateFrame("EditBox", nil, transferGroup)
     transferBox:SetHeight(M.rowH - 2)
     transferBox:SetPoint("TOPLEFT", transferGroup, "TOPLEFT", 0, -(M.rowH + 6))
-    transferBox:SetPoint("TOPRIGHT", transferAccept, "TOPLEFT", -8, 0)
+    transferBox:SetPoint("TOPRIGHT", transferReview, "TOPLEFT", -8, 0)
     transferBox:EnableMouse(true)
     transferBox:SetAutoFocus(false)
     transferBox:SetFontObject("GameFontHighlightSmall")
@@ -830,16 +1063,21 @@ local function buildOptions(parent)
         ns.L.SETTING_DESTROY_QUALITY), ns.L.SETTING_DESTROY_QUALITY)
 
     local editing = addSection(optionsPage, ns.L.SECTION_BLACKLIST)
-    addSetting(optionsPage, editing, UI.Segmented(canvas, QUICKADDS, 40,
+    local quickAddHelp
+    quickAddHelp = addSetting(optionsPage, editing, UI.Segmented(canvas, QUICKADDS, 40,
         function() return Storage.account.quickAddBinding end,
-        function(value) Storage.account.quickAddBinding = value end,
+        function(value)
+            Storage.account.quickAddBinding = value
+            quickAddHelp:SetText(string.format(ns.L.SETTING_QUICKADD_HELP, bindingClick()))
+        end,
         ns.L.SETTING_QUICKADD), ns.L.SETTING_QUICKADD,
-        ns.L.SETTING_QUICKADD_HELP)
+        string.format(ns.L.SETTING_QUICKADD_HELP, bindingClick()))
     addSetting(optionsPage, editing, buildProfileSave(canvas),
         ns.L.SETTING_PROFILES,
         ns.L.SETTING_PROFILES_HELP)
     addRow(optionsPage, editing, buildProfileList(canvas), M.indent + M.labelWidth)
-    addRow(optionsPage, editing, buildTransfer(canvas), M.indent)
+    addSetting(optionsPage, editing, buildTransfer(canvas), nil,
+        ns.L.SETTING_TRANSFER_HELP)
 
     local notify = addSection(optionsPage, ns.L.SECTION_NOTIFICATIONS)
     addSetting(optionsPage, notify, buildAnnounce(canvas),
@@ -912,11 +1150,6 @@ local function draft()
         rule.quality[quality] = true
     end
     return rule
-end
-
-local function constrained(rule)
-    return rule.quality ~= nil or rule.classID ~= nil or rule.subclassID ~= nil
-        or rule.equipLoc ~= nil or rule.levelMax ~= nil or rule.priceMax ~= nil
 end
 
 local function previewRow(index)
@@ -1017,8 +1250,11 @@ local function layoutRuleWindow()
 end
 
 local function priceFault()
-    local text = priceBox:GetText():gsub("%s+", "")
-    return text ~= "" and ns.Copper(text) == nil
+    local copper = ns.Copper(priceBox:GetText())
+    if copper == nil then
+        return priceBox:GetText():match("%S") and ns.L.RULE_PRICE_INVALID
+    end
+    return copper > ns.CEILING and string.format(ns.L.RULE_PRICE_OVER, ns.Money(ns.CEILING))
 end
 
 local function previewPool()
@@ -1034,14 +1270,14 @@ end
 local function syncPreview()
     if priceBox.fault then
         for index = 1, #previewRows do previewRows[index]:Hide() end
-        previewCount:SetText(ns.L.RULE_PRICE_INVALID)
+        previewCount:SetText(priceBox.fault)
         UI.Ink(previewCount, UI.C.bad)
         previewList:SetHeight(M.rowH)
         layoutRuleWindow()
         return
     end
     local rule = draft()
-    local criteria = constrained(rule)
+    local criteria = Filter.Constrained(rule)
     local pool, matched = previewPool(), {}
     if criteria then
         for _, itemID in ipairs(pool) do
@@ -1116,7 +1352,7 @@ local function paintRuleForm()
     subclassDrop:SetEnabled(ruleClassID ~= nil)
     priceBox.fault = priceFault()
     priceBox.Apply()
-    saveButton:SetEnabled(constrained(draft()) and not priceBox.fault)
+    saveButton:SetEnabled(Filter.Constrained(draft()) and not priceBox.fault)
 end
 
 local function ruleChanged()
@@ -1347,10 +1583,6 @@ local function actionText(action)
     if action == "destroy" then return ns.L.RULE_ACTION_DESTROY, UI.C.bad end
     if action == "flag" then return ns.L.RULE_ACTION_FLAG, UI.C.muted end
     return ns.L.RULE_ACTION_SKIP, UI.C.text
-end
-
-local function bindingClick()
-    return ns.L["QUICKADD_" .. Storage.account.quickAddBinding]
 end
 
 local function catchAction(rule, entry)
@@ -1842,6 +2074,7 @@ local function build()
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
     frame:SetScript("OnShow", function() UI.Refresh() end)
+    frame:SetScript("OnHide", function() review = nil end)
     frame:Hide()
     UI.Fill(frame, UI.C.frame)
     UI.Edge(frame, UI.C.border)
@@ -1857,6 +2090,7 @@ local function build()
     buildActions(listPage)
 
     buildOptions(frame)
+    buildReview(frame)
     buildRules(frame)
     buildLog(frame)
 end
