@@ -12,11 +12,14 @@ local COLUMN_PAD = 6
 local COUNT_WIDTH_LOOT = 56
 local COUNT_WIDTH_BLACKLIST = 78
 local MONEY_WIDTH = 92
-local GUTTER = 4
-local GUTTER_SPAN = 8
-local THUMB_MIN = 18
+local GUTTER_SPAN = 12
 local REFRESH_DELAY = 0.3
 local WEEK_SPAN = 7 * 24 * 60 * 60
+local UNAUCTIONABLE = { [1] = "PRICE_BOP", [4] = "PRICE_QUEST" }
+local AUCTION_LEGEND = {
+    { "LEGEND_BOP", "PRICE_BOP" },
+    { "LEGEND_QUEST", "PRICE_QUEST" },
+}
 
 local List = {}
 UI.List = List
@@ -25,7 +28,7 @@ local pool = {}
 local entries = {}
 local selected = {}
 local offset = 0
-local panel, headers, empty, track, thumb, rowWidth
+local panel, headers, empty, bar, rowWidth
 local renderRows
 local currentTab = "loot"
 local unfilteredTotal = 0
@@ -69,10 +72,10 @@ local function priceLegend(slot, title)
     hotspot:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(title)
-        GameTooltip:AddLine(string.format(ns.L.LEGEND_NONE, ns.L.PRICE_NONE),
-            UI.C.muted[1], UI.C.muted[2], UI.C.muted[3], true)
-        GameTooltip:AddLine(string.format(ns.L.LEGEND_UNKNOWN, ns.L.PRICE_UNKNOWN),
-            UI.C.muted[1], UI.C.muted[2], UI.C.muted[3], true)
+        for _, pair in ipairs(AUCTION_LEGEND) do
+            GameTooltip:AddLine(string.format(ns.L[pair[1]], ns.L[pair[2]]),
+                UI.C.muted[1], UI.C.muted[2], UI.C.muted[3], true)
+        end
         GameTooltip:Show()
     end)
     UI.Unhover(hotspot, function(self)
@@ -169,7 +172,13 @@ local function updateRow(row, entry)
     UI.Color(columns.name, entry.quality)
     columns.count:SetText(entry.count and tostring(entry.count) or "")
     setMoney(columns.vendor, entry.itemID and Prices.Vendor(entry.itemID) or nil)
-    setMoney(columns.auction, entry.itemID and Prices.Auction(entry.itemID) or nil)
+    local unauctionable = entry.itemID and UNAUCTIONABLE[select(12, ns.ItemInfo(entry.itemID))]
+    if unauctionable then
+        columns.auction:SetText(ns.L[unauctionable])
+        columns.auction:SetTextColor(UI.C.priceNone[1], UI.C.priceNone[2], UI.C.priceNone[3])
+    else
+        setMoney(columns.auction, entry.itemID and Prices.Auction(entry.itemID, entry.link) or nil)
+    end
     if selected[entry.key] then
         row.fill:Show()
         row.accent:Show()
@@ -177,21 +186,6 @@ local function updateRow(row, entry)
         row.fill:Hide()
         row.accent:Hide()
     end
-end
-
-local function paintGutter(total, maxOffset)
-    if maxOffset == 0 then
-        track:Hide()
-        thumb:Hide()
-        return
-    end
-    local span = VISIBLE_ROWS * ROW_HEIGHT - 4
-    local height = math.max(THUMB_MIN, math.floor(span * VISIBLE_ROWS / total))
-    thumb:SetHeight(height)
-    thumb:ClearAllPoints()
-    thumb:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -3, -3 - math.floor((span - height) * offset / maxOffset))
-    track:Show()
-    thumb:Show()
 end
 
 function renderRows()
@@ -208,7 +202,7 @@ function renderRows()
             pool[slot]:Hide()
         end
     end
-    paintGutter(total, maxOffset)
+    bar.Paint(VISIBLE_ROWS, total, offset)
 end
 
 local function matches(key, name, quality, search, qualities)
@@ -328,7 +322,6 @@ function List.Attach(parent, metrics)
     headers.columns.vendor:SetText(ns.L.COL_VENDOR:upper())
     headers.columns.auction:SetText(ns.L.COL_AUCTION:upper())
     for _, slot in pairs(headers.columns) do UI.Ink(slot, UI.C.dim) end
-    priceLegend(headers.columns.vendor, ns.L.COL_VENDOR)
     priceLegend(headers.columns.auction, ns.L.COL_AUCTION)
     local rule = headers:CreateTexture(nil, "ARTWORK")
     rule:SetPoint("BOTTOMLEFT", panel, "TOPLEFT", 0, 1)
@@ -336,16 +329,12 @@ function List.Attach(parent, metrics)
     rule:SetHeight(1)
     rule:SetColorTexture(UI.C.borderDim[1], UI.C.borderDim[2], UI.C.borderDim[3], 1)
 
-    track = panel:CreateTexture(nil, "ARTWORK")
-    track:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -3, -3)
-    track:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -3, 3)
-    track:SetWidth(GUTTER)
-    track:SetColorTexture(1, 1, 1, 0.05)
-    track:Hide()
-    thumb = panel:CreateTexture(nil, "OVERLAY")
-    thumb:SetWidth(GUTTER)
-    thumb:SetColorTexture(UI.C.accent[1], UI.C.accent[2], UI.C.accent[3], 0.6)
-    thumb:Hide()
+    bar = UI.ScrollBar(panel, function(fraction)
+        local target = math.floor(fraction * (#entries - VISIBLE_ROWS) + 0.5)
+        if target == offset then return end
+        offset = target
+        renderRows()
+    end)
 
     for slot = 1, VISIBLE_ROWS do pool[slot] = createRow(slot) end
 

@@ -41,8 +41,6 @@ local LOG_ROWS = 21
 local MINUTE_SPAN = 60
 local HOUR_SPAN = 60 * 60
 local DAY_SPAN = 24 * 60 * 60
-local GUTTER = 4
-local THUMB_MIN = 18
 local WHEEL_STEP = 28
 
 local M = {
@@ -65,8 +63,8 @@ local M = {
     listWidth = 492,
     optionsTop = -74,
     optionsHeight = 372,
-    scrollWidth = 482,
-    scrollInset = 10,
+    scrollWidth = 478,
+    scrollInset = 14,
     labelWidth = 170,
     headingGap = 8,
     collapsedGap = 6,
@@ -239,7 +237,12 @@ function UI.Refresh()
         tabs[name].SetLabel(tabLabel(name, name == currentTab and total or nil), name == currentTab)
     end
     if currentTab == "options" then
-        if review then syncReview() else syncProfiles() end
+        if review then
+            syncReview()
+        else
+            optionsPage.syncSource()
+            syncProfiles()
+        end
         reflowTabs()
         return
     end
@@ -497,19 +500,7 @@ local function paintScroll(page)
     if page.offset > maxOffset then page.offset = maxOffset end
     if page.offset < 0 then page.offset = 0 end
     page.scroll:SetVerticalScroll(page.offset)
-    if maxOffset == 0 then
-        page.track:Hide()
-        page.thumb:Hide()
-        return
-    end
-    local span = viewport - 6
-    local height = math.max(THUMB_MIN, math.floor(span * viewport / page.span))
-    page.thumb:SetHeight(height)
-    page.thumb:ClearAllPoints()
-    page.thumb:SetPoint("TOPRIGHT", page.panel, "TOPRIGHT", -3,
-        -3 - math.floor((span - height) * page.offset / maxOffset))
-    page.track:Show()
-    page.thumb:Show()
+    page.bar.Paint(viewport, page.span, page.offset)
 end
 
 local function relayout(page)
@@ -589,7 +580,7 @@ local function addRow(page, section, group, x)
     end
 end
 
-local function buildScroller(parent, width, top, height)
+local function buildScroller(parent, width, top, height, onScroll)
     local page = { sections = {}, offset = 0, span = 0 }
     page.frame = CreateFrame("Frame", nil, parent)
     page.frame:SetAllPoints(parent)
@@ -598,10 +589,14 @@ local function buildScroller(parent, width, top, height)
     page.panel:SetSize(width, height)
     UI.Fill(page.panel, UI.C.content, 0.45)
     UI.Edge(page.panel, UI.C.borderDim)
+    local function scrollTo(target)
+        page.offset = target
+        paintScroll(page)
+        if onScroll then onScroll() end
+    end
     page.panel:EnableMouseWheel(true)
     page.panel:SetScript("OnMouseWheel", function(_, delta)
-        page.offset = page.offset - delta * WHEEL_STEP
-        paintScroll(page)
+        scrollTo(page.offset - delta * WHEEL_STEP)
     end)
 
     page.scroll = CreateFrame("ScrollFrame", nil, page.panel)
@@ -611,16 +606,9 @@ local function buildScroller(parent, width, top, height)
     page.canvas:SetSize(width - M.scrollInset, 1)
     page.scroll:SetScrollChild(page.canvas)
 
-    page.track = page.panel:CreateTexture(nil, "ARTWORK")
-    page.track:SetPoint("TOPRIGHT", page.panel, "TOPRIGHT", -3, -3)
-    page.track:SetPoint("BOTTOMRIGHT", page.panel, "BOTTOMRIGHT", -3, 3)
-    page.track:SetWidth(GUTTER)
-    page.track:SetColorTexture(1, 1, 1, 0.05)
-    page.track:Hide()
-    page.thumb = page.panel:CreateTexture(nil, "OVERLAY")
-    page.thumb:SetWidth(GUTTER)
-    page.thumb:SetColorTexture(UI.C.accent[1], UI.C.accent[2], UI.C.accent[3], 0.6)
-    page.thumb:Hide()
+    page.bar = UI.ScrollBar(page.panel, function(fraction)
+        scrollTo(math.floor(fraction * (page.span - page.scroll:GetHeight()) + 0.5))
+    end)
     return page
 end
 
@@ -1085,6 +1073,34 @@ local function buildOptions(parent)
         ns.L.SETTING_ANNOUNCE_HELP)
 
     local window = addSection(optionsPage, ns.L.SECTION_WINDOW)
+    local sourceDrop = UI.Dropdown(canvas, M.ruleControl,
+        function()
+            local found = ns.Prices.Sources()
+            local list = { {
+                value = "auto",
+                label = found[1] and string.format(ns.L.PRICE_SOURCE_AUTO_NAMED, found[1].label)
+                    or ns.L.PRICE_SOURCE_AUTO,
+            } }
+            for _, source in ipairs(found) do
+                list[#list + 1] = { value = source.key, label = source.label }
+            end
+            return list
+        end,
+        function()
+            local active = ns.Prices.Active()
+            if active and active.key == Storage.account.priceSource then return active.key end
+            return "auto"
+        end,
+        ns.Prices.SetSource)
+    sourceDrop:SetHeight(M.rowH)
+    local sourceHelp = addSetting(optionsPage, window, sourceDrop, ns.L.SETTING_PRICE_SOURCE,
+        ns.L.SETTING_PRICE_SOURCE_HELP)
+    optionsPage.syncSource = function()
+        local found = ns.Prices.Sources()[1] ~= nil
+        sourceDrop:SetEnabled(found)
+        sourceHelp:SetText(found and ns.L.SETTING_PRICE_SOURCE_HELP or ns.L.PRICE_SOURCE_NONE)
+        sourceHelp.span = math.ceil(sourceHelp:GetStringHeight()) + 4
+    end
     addSetting(optionsPage, window, UI.Slider(canvas, ns.L.SETTING_SCALE, 0.8, 1.5, 0.05,
         function() return Storage.account.windowScale end,
         function(value)
@@ -1103,6 +1119,7 @@ local function buildOptions(parent)
             ns.Minimap.SetShown(on)
         end))
 
+    optionsPage.syncSource()
     syncProfiles()
     optionsPage.frame:Hide()
 end
@@ -2046,12 +2063,7 @@ function syncLog()
 end
 
 local function buildLog(parent)
-    logPage = buildScroller(parent, M.listWidth, M.optionsTop, M.optionsHeight)
-    logPage.panel:SetScript("OnMouseWheel", function(_, delta)
-        logPage.offset = logPage.offset - delta * WHEEL_STEP
-        paintScroll(logPage)
-        paintLog()
-    end)
+    logPage = buildScroller(parent, M.listWidth, M.optionsTop, M.optionsHeight, paintLog)
     logEmpty = UI.Text(logPage.canvas, "GameFontNormalSmall")
     logEmpty:SetPoint("TOPLEFT", logPage.canvas, "TOPLEFT", 6, -6)
     logEmpty:SetWidth(M.scrollWidth - 12)

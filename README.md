@@ -18,7 +18,8 @@ client.
 The source tree is not installable as it is: the libraries the addon loads are not in the
 repository, and only the release zip contains them.
 
-Auctionator is optional. It supplies the auction column on the Loot tab and nothing else.
+An auction addon is optional. Auctionator, AuctionMaster, Auctioneer or TradeSkillMaster
+supplies the auction column on the Loot tab and nothing else.
 
 ## Quick start
 
@@ -128,8 +129,9 @@ Epic items and quest items are never destroyed.
 ## The window
 
 - **Loot** lists what you have picked up, most recent first, with the vendor price and,
-  when Auctionator is installed, the auction price. `—` means the item has no sell price
-  and `?` means the price is unknown. A search box and a quality filter narrow the
+  when Auctionator, AuctionMaster, Auctioneer or TradeSkillMaster is installed, the
+  auction price. `No data` means the price is not known yet. `BoP` in the auction column means the item is Bind
+  on Pickup and cannot be auctioned. A search box and a quality filter narrow the
   list. **Show items from** limits it to this session, the last 7 days (the default), or
   the full history, which holds up to 500 items. **Clear history** asks first, then
   empties the list and leaves the rest alone. An item you blacklist moves to the next tab.
@@ -152,6 +154,11 @@ Epic items and quest items are never destroyed.
   matches it exempts an item or lets the rule apply again.
 - **Show messages in** — chat, the message area at the top of the screen, or nowhere.
   You can click item links only in chat. **Test** shows a sample.
+- **Auction prices from** — the addon that fills the auction column: Auctionator,
+  AuctionMaster, Auctioneer or TradeSkillMaster. Only installed addons are listed.
+  **Automatic**, the default, uses the first one installed in that order and shows its
+  name. The whole column comes from one addon. The setting is shared by all your
+  characters.
 - **Window scale** — 80% to 150%.
 - **Show a minimap button** — on or off. Left-click opens the window and right-click opens
   the options.
