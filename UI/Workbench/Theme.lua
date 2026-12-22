@@ -99,11 +99,10 @@ end
 
 --- Returns one colour of the active palette.
 --- @param role string role name, see Theme.Palette
---- @param alpha number|nil overrides the role's own alpha
 --- @return number r, number g, number b, number a
-function Theme.Color(role, alpha)
+function Theme.Color(role)
     local color = Theme.Palette()[role]
-    return color[1], color[2], color[3], alpha or color[4]
+    return color[1], color[2], color[3], color[4]
 end
 
 --- Colours a region by role now and again whenever the theme changes.
@@ -133,7 +132,7 @@ end
 
 --- Colours a region with an item quality colour and removes any role bound to it.
 --- Quality colours come from the game and do not change with the theme.
---- @param region table Texture, FontString or EditBox
+--- @param region table Texture or FontString
 --- @param quality number|nil item quality
 --- @param alpha number|nil defaults to 1
 function Theme.Quality(region, quality, alpha)

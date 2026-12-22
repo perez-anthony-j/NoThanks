@@ -64,7 +64,7 @@ end
 
 local function auctionValue(entry)
     if entry.unauctionable then return ns.L[entry.unauctionable] end
-    return entry.itemID and Prices.Auction(entry.itemID, entry.link) or nil
+    return Prices.Auction(entry.itemID, entry.link)
 end
 
 local function auctionLegend()
@@ -124,8 +124,8 @@ local function showDetail(page)
     else
         page.kind:SetText(quality or entry.class or "")
     end
-    page.count:SetValue(entry.count and tostring(entry.count) or "")
-    page.vendor:SetValue(Kit.Money(entry.itemID and Prices.Vendor(entry.itemID) or nil))
+    page.count:SetValue(tostring(entry.count))
+    page.vendor:SetValue(Kit.Money(Prices.Vendor(entry.itemID)))
     local auction = auctionValue(entry)
     if type(auction) == "string" then
         page.auction:SetValue(auction, "muted")
@@ -142,7 +142,7 @@ local function showDetail(page)
         end
     end
     page.action:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -PANEL_GAP)
-    page.hint:SetText(string.format(ns.L.SETTING_QUICKADD_HELP,
+    page.hint:SetText(string.format(ns.L[page.spec.quickHint],
         ns.L["QUICKADD_" .. Storage.account.quickAddBinding]))
     if not page.rule then return end
     local match
@@ -240,13 +240,11 @@ local function buildList(page, parent, width)
             { label = ns.L.COL_ITEM, width = 0.43, kind = "item" },
             {
                 label = ns.L[spec.countLabel], width = 0.13, align = "RIGHT", role = "secondary",
-                value = function(entry) return entry.count and tostring(entry.count) or "" end,
+                value = function(entry) return tostring(entry.count) end,
             },
             {
                 label = ns.L.COL_VENDOR, width = 0.22, align = "RIGHT", kind = "money",
-                value = function(entry)
-                    return entry.itemID and Prices.Vendor(entry.itemID) or nil
-                end,
+                value = function(entry) return Prices.Vendor(entry.itemID) end,
             },
             {
                 label = ns.L.COL_AUCTION, width = 0.22, align = "RIGHT", kind = "money",
@@ -389,9 +387,6 @@ local function build(page, parent)
     local width = metrics.width - metrics.side - metrics.gap
     page.frame = parent
     pages[#pages + 1] = page
-    parent:SetScript("OnHide", function(self)
-        if not self:IsShown() then Items.ClearSelection() end
-    end)
     buildToolbar(page, parent, width)
     buildList(page, parent, width)
     buildFooter(page, parent, width)
@@ -422,10 +417,9 @@ function Items.Page(spec)
     return {
         build = function(parent) build(page, parent) end,
         refresh = function() refresh(page) end,
+        leave = Items.ClearSelection,
     }
 end
-
-hooksecurefunc(Workbench, "Open", Items.ClearSelection)
 
 local watcher = CreateFrame("Frame")
 watcher:RegisterEvent("GET_ITEM_INFO_RECEIVED")
@@ -462,6 +456,7 @@ Workbench.RegisterPage("loot", Items.Page({
     countLabel = "COL_LOOTED",
     actionLabel = "BLACKLIST_SELECTED",
     actionHint = "BLACKLIST_HINT",
+    quickHint = "SETTING_QUICKADD_HELP",
     actionVariant = "primary",
     history = true,
 }))

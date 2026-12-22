@@ -16,10 +16,11 @@ local FONTS = {
     label = { "BarlowCondensed-SemiBold", 11 },
     heading = { "BarlowCondensed-SemiBold", 14 },
     title = { "BarlowCondensed-SemiBold", 18 },
-    display = { "BarlowCondensed-SemiBold", 21 },
     button = { "BarlowCondensed-Bold", 13 },
     wordmark = { "BarlowCondensed-Bold", 19 },
 }
+
+local GAME_FONT_LOCALES = { ruRU = true, koKR = true, zhCN = true, zhTW = true }
 
 local CONTROL = 24
 local DISABLED_ALPHA = 0.4
@@ -76,9 +77,10 @@ local HOUR_SPAN = 60 * 60
 local DAY_SPAN = 24 * 60 * 60
 
 local fonts = { item = GameFontHighlightSmall, itemLarge = GameFontHighlightLarge }
+local gameFont = GAME_FONT_LOCALES[GetLocale()]
 for style, spec in pairs(FONTS) do
     local font = CreateFont("NoThanksWorkbenchFont_" .. style)
-    font:SetFont(FONT_PATH .. spec[1] .. ".ttf", spec[2], "")
+    font:SetFont(gameFont and STANDARD_TEXT_FONT or FONT_PATH .. spec[1] .. ".ttf", spec[2], "")
     fonts[style] = font
 end
 
@@ -132,18 +134,20 @@ end
 
 --- Creates a font string in one of the Workbench fonts, left-aligned, on one line, coloured by role.
 --- Styles: body (Barlow 11), small (Barlow 10), medium (Barlow Medium 11), strong (Barlow Medium
---- 12), label (Barlow Condensed SemiBold 11), heading (14), title (18), display (21), button
---- (Barlow Condensed Bold 13), wordmark (19), item and itemLarge (the game font, for item names).
+--- 12), label (Barlow Condensed SemiBold 11), heading (14), title (18), button (Barlow Condensed
+--- Bold 13), wordmark (19), item and itemLarge (the game font).
+--- Barlow has Latin letters only. Use item or itemLarge for item names, rule labels and names the
+--- player typed. On Russian, Korean and Chinese clients every Barlow style uses the game's
+--- standard font at the same size.
 --- Condensed styles are meant for upper-case text; pass the text already upper-cased.
 --- Give the string a width, or two horizontal anchors, when it sits beside another widget. Call
 --- SetWordWrap(true) on it for a paragraph. Recolour it with Theme.Bind or Theme.Quality.
 --- @param parent table frame that owns the string
 --- @param style string|nil font style, default "body"
 --- @param role string|nil colour role, default "text"
---- @param layer string|nil draw layer, default "OVERLAY"
 --- @return table fontString
-function Kit.Text(parent, style, role, layer)
-    local text = parent:CreateFontString(nil, layer or "OVERLAY")
+function Kit.Text(parent, style, role)
+    local text = parent:CreateFontString(nil, "OVERLAY")
     text:SetFontObject(fonts[style or "body"])
     text:SetJustifyH("LEFT")
     text:SetWordWrap(false)
@@ -169,7 +173,7 @@ end
 --- @param role string|nil colour role, default "hairline"
 --- @param alpha number|nil overrides the role's own alpha
 --- @param thickness number|nil default 1
---- @return table edge with edge:Set(role, alpha), edge:SetQuality(quality) and edge:SetShown(shown)
+--- @return table edge with edge:Set(role, alpha) and edge:SetQuality(quality)
 function Kit.Edge(frame, role, alpha, thickness)
     thickness = thickness or 1
     local textures = {}
@@ -187,9 +191,6 @@ function Kit.Edge(frame, role, alpha, thickness)
     function edge:SetQuality(quality)
         for _, texture in ipairs(textures) do Theme.Quality(texture, quality) end
     end
-    function edge:SetShown(shown)
-        for _, texture in ipairs(textures) do texture:SetShown(shown) end
-    end
     edge:Set(role or "hairline", alpha)
     return edge
 end
@@ -199,13 +200,11 @@ end
 --- @param side string "TOP" or "BOTTOM"
 --- @param role string|nil colour role, default "hairline"
 --- @param alpha number|nil overrides the role's own alpha
---- @param inset number|nil distance kept from the left and right ends, default 0
 --- @return table texture
-function Kit.Rule(frame, side, role, alpha, inset)
+function Kit.Rule(frame, side, role, alpha)
     local texture = frame:CreateTexture(nil, "BORDER")
-    inset = inset or 0
-    texture:SetPoint(side .. "LEFT", frame, side .. "LEFT", inset, 0)
-    texture:SetPoint(side .. "RIGHT", frame, side .. "RIGHT", -inset, 0)
+    texture:SetPoint(side .. "LEFT", frame, side .. "LEFT", 0, 0)
+    texture:SetPoint(side .. "RIGHT", frame, side .. "RIGHT", 0, 0)
     texture:SetHeight(1)
     Theme.Bind(texture, role or "hairline", alpha)
     return texture
@@ -288,7 +287,7 @@ function Kit.Button(parent, label, onClick, variant, width)
         button.label:SetWidth(width - BUTTON_PAD)
     end
     local function paint()
-        local lit = button.hover and button:IsEnabled()
+        local lit = button.hover == true and button:IsEnabled()
         glow:SetShown(lit)
         if style.lit then Theme.Bind(button.label, lit and style.lit or style.ink) end
         dim(button)
@@ -324,7 +323,7 @@ function Kit.IconButton(parent, icon, onClick, size)
     local glow = Kit.Fill(button, "hover", nil, "ARTWORK")
     local lines = glyph(button, icon, "CENTER", 0, 0)
     local function paint()
-        local lit = button.hover and button:IsEnabled()
+        local lit = button.hover == true and button:IsEnabled()
         glow:SetShown(lit)
         ink(lines, lit and "white" or "secondary")
         dim(button)
@@ -393,11 +392,10 @@ end
 --- @param parent table
 --- @param getter fun(): boolean whether the box is ticked
 --- @param onClick fun(self: table)
---- @param size number|nil side length, default 12
 --- @return table button with button:Refresh()
-function Kit.Check(parent, getter, onClick, size)
+function Kit.Check(parent, getter, onClick)
     local button = CreateFrame("Button", nil, parent)
-    button:SetSize(size or CHECK, size or CHECK)
+    button:SetSize(CHECK, CHECK)
     Kit.Fill(button, "header")
     local edge = Kit.Edge(button, "hairline")
     local mark = button:CreateTexture(nil, "ARTWORK")
@@ -550,7 +548,10 @@ function Kit.Dropdown(parent, width, choices, getter, setter)
     Kit.Fill(panel, "header")
     Kit.Edge(panel, "frame")
     panel:Hide()
-    panel:SetScript("OnHide", function() shield:Hide() end)
+    panel:SetScript("OnHide", function()
+        shield:Hide()
+        button:Refresh()
+    end)
     local function close() panel:Hide() end
     shield:SetScript("OnClick", close)
 
@@ -667,10 +668,10 @@ local function field(parent, width, placeholder, onChange, reject, search)
     box:SetSize(width, CONTROL)
     box:EnableMouse(true)
     box:SetAutoFocus(false)
-    box:SetFontObject(fonts.body)
+    box:SetFontObject(fonts.item)
     Theme.Bind(box, "text")
     local left = search and SEARCH_INSET or FIELD_INSET
-    local right = search and (CONTROL - 2) or FIELD_INSET
+    local right = CONTROL - 2
     box:SetTextInsets(left, right, 0, 0)
     box:SetMaxLetters(48)
     Kit.Fill(box, "header")
@@ -681,10 +682,6 @@ local function field(parent, width, placeholder, onChange, reject, search)
     hint:SetPoint("RIGHT", box, "RIGHT", -right, 0)
     hint:SetText(placeholder or "")
 
-    local clear
-    local function changed()
-        if onChange then onChange() end
-    end
     if search then
         local lens = box:CreateTexture(nil, "OVERLAY")
         lens:SetTexture(LENS)
@@ -692,23 +689,23 @@ local function field(parent, width, placeholder, onChange, reject, search)
         lens:SetPoint("LEFT", box, "LEFT", FIELD_INSET, -1)
         lens.tinted = true
         Theme.Bind(lens, "muted")
-        clear = CreateFrame("Button", nil, box)
-        clear:SetSize(CONTROL - 6, CONTROL - 6)
-        clear:SetPoint("RIGHT", box, "RIGHT", -3, 0)
-        local cross = glyph(clear, "close", "CENTER", 0, 0)
-        hoverable(clear, function() ink(cross, clear.hover and "white" or "muted") end)
-        ink(cross, "muted")
-        clear:SetScript("OnClick", function()
-            box:SetText("")
-            box:ClearFocus()
-            changed()
-        end)
     end
+    local clear = CreateFrame("Button", nil, box)
+    clear:SetSize(CONTROL - 6, CONTROL - 6)
+    clear:SetPoint("RIGHT", box, "RIGHT", -3, 0)
+    local cross = glyph(clear, "close", "CENTER", 0, 0)
+    hoverable(clear, function() ink(cross, clear.hover and "white" or "muted") end)
+    ink(cross, "muted")
+    clear:SetScript("OnClick", function()
+        box:SetText("")
+        box:ClearFocus()
+        onChange()
+    end)
 
     local function paint()
         local typed = box:GetText() ~= ""
         hint:SetShown(not typed)
-        if clear then clear:SetShown(typed) end
+        clear:SetShown(typed)
         edge:Set(box.fault and "bad" or (box.focused and "accent" or "hairline"))
     end
     function box:SetFault(fault)
@@ -721,7 +718,7 @@ local function field(parent, width, placeholder, onChange, reject, search)
     box:SetScript("OnEscapePressed", function(self)
         self:SetText("")
         self:ClearFocus()
-        changed()
+        onChange()
     end)
     box:SetScript("OnTextChanged", function(self, userInput)
         if userInput and reject then
@@ -734,19 +731,20 @@ local function field(parent, width, placeholder, onChange, reject, search)
             end
         end
         paint()
-        if userInput then changed() end
+        if userInput then onChange() end
     end)
     paint()
     return box
 end
 
---- Creates a one-line text or number field, 24 high, with a placeholder. Escape empties it.
+--- Creates a one-line text or number field, 24 high, with a placeholder and a clear button
+--- that shows while the field has text. Escape empties it. The text is drawn in the game font.
 --- It is an EditBox: use GetText, SetText, SetNumeric, SetMaxLetters (48 by default) and
 --- SetJustifyH directly. Setting the text from code does not call onChange.
 --- @param parent table
 --- @param width number
 --- @param placeholder string|nil shown while the field is empty
---- @param onChange fun()|nil called after the player changes the text
+--- @param onChange fun() called after the player changes or clears the text
 --- @param reject string|nil Lua pattern of characters removed as they are typed
 --- @return table editBox with editBox:SetFault(fault); a truthy fault draws a red border and is
 ---   kept in editBox.fault
@@ -754,11 +752,11 @@ function Kit.Input(parent, width, placeholder, onChange, reject)
     return field(parent, width, placeholder, onChange, reject, false)
 end
 
---- Creates a search field: a Kit.Input with a magnifier and a clear button.
+--- Creates a search field: a Kit.Input with a magnifier.
 --- @param parent table
 --- @param width number
 --- @param placeholder string|nil shown while the field is empty
---- @param onChange fun()|nil called after the player changes or clears the text
+--- @param onChange fun() called after the player changes or clears the text
 --- @return table editBox, see Kit.Input
 function Kit.Search(parent, width, placeholder, onChange)
     return field(parent, width, placeholder, onChange, nil, true)
@@ -769,12 +767,11 @@ end
 --- @param parent table
 --- @param width number
 --- @param height number
---- @param onChange fun()|nil called after the player edits the text
---- @param onEscape fun()|nil called when Escape is pressed, after focus is released
+--- @param onEscape fun() called when Escape is pressed, after focus is released
 --- @return table frame with frame:SetText(text) (editable), frame:SetLocked(text) (read-only:
 ---   shows the text selected and restores it if the player types), frame:GetText(),
 ---   frame:SetFocus() and frame.box (the EditBox)
-function Kit.TextArea(parent, width, height, onChange, onEscape)
+function Kit.TextArea(parent, width, height, onEscape)
     local area = CreateFrame("Frame", nil, parent)
     area:SetSize(width, height)
     area:EnableMouse(true)
@@ -829,16 +826,12 @@ function Kit.TextArea(parent, width, height, onChange, onEscape)
     box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     box:SetScript("OnEscapePressed", function(self)
         self:ClearFocus()
-        if onEscape then onEscape() end
+        onEscape()
     end)
     box:SetScript("OnTextChanged", function(self, userInput)
-        if not userInput then return end
-        if locked then
-            self:SetText(locked)
-            self:HighlightText()
-        elseif onChange then
-            onChange()
-        end
+        if not userInput or not locked then return end
+        self:SetText(locked)
+        self:HighlightText()
     end)
     return area
 end
@@ -955,7 +948,8 @@ end
 
 --- Creates a clipped, vertically scrolling area for content taller than its frame, with wheel
 --- scrolling and a scroll bar. Parent content to scroller.canvas and anchor it from the canvas's
---- top; the canvas is as wide as the scroller minus a 10-wide bar gutter.
+--- top. Once the scroller has been laid out, the canvas is as wide as the scroller minus a
+--- 10-wide bar gutter; until then it is 1 wide.
 --- @param parent table
 --- @return table frame with frame.canvas, frame:SetContentHeight(height),
 ---   frame:ScrollTo(offset) (pixels from the top) and frame:Offset()
@@ -1009,25 +1003,19 @@ function Kit.Scroller(parent)
     return scroller
 end
 
---- Creates a table: an optional header row over virtualised rows, with zebra striping, a wash on
---- the selected row, wheel scrolling and a scroll bar. Anchor or size the returned frame; it
---- shows as many rows as fit its height.
+--- Creates a table: a header row over virtualised rows, with zebra striping, a wash on the
+--- selected row, wheel scrolling and a scroll bar. Anchor or size the returned frame; it shows
+--- as many rows as fit its height. A row whose data has a `link` shows that item's tooltip on
+--- hover.
 ---
 --- config fields:
 ---   columns    list of column definitions, see below (required)
 ---   check      true adds a checkbox column on the left for bulk actions
----   header     false hides the header row
----   frameless  true omits the panel fill and border, for a list inside a card
----   rowHeight  default 29
 ---   empty      text shown in the middle when there are no rows
 ---   onSelect   fun(data) a left click selects the row, washes it and calls this
 ---   onClick    fun(data, mouseButton): boolean called first on any left or right click; return
 ---              true to stop the click from selecting the row (the quick-click modifier)
 ---   onCheck    fun() called after a checkbox changes
----   onEnter    fun(data, row) called on hover, after the item tooltip is set for a row whose
----              data has a `link`; add lines to GameTooltip here, it is shown afterwards. With
----              no `link`, set the tooltip's owner to `row` yourself.
----   onLeave    fun(data, row)
 ---
 --- Column fields:
 ---   label    header text, shown upper-case
@@ -1040,37 +1028,31 @@ end
 ---            "text" (default): value(data) returns the text and optionally a colour role.
 ---   value    fun(data): any, see kind
 ---   role     colour role for a "text" cell when value returns none, default "text"
+---   style    font style for a "text" cell, see Kit.Text, default "body"
 ---   tooltip  Kit.Tooltip source for the header cell
----   sort     fun(a, b): boolean comparator; makes the header clickable, a second click reverses
 ---
 --- Row data is any table. Selection and checkboxes identify a row by data.key, so those
 --- features need a stable `key` on every row.
 --- @param parent table
 --- @param config table
 --- @return table frame with
----   frame:SetRows(list) (shows the list; it is sorted in place when a sort is active),
----   frame:Render() (repaints the current rows),
+---   frame:SetRows(list) (shows the list),
 ---   frame:Select(key) and frame:Selected() (the washed row; nil for none),
 ---   frame:Checked() (list of ticked keys), frame:ToggleChecked(key) and frame:ClearChecked(),
 ---   frame:ScrollTo(index) (puts that row at the top),
 ---   frame:SetEmptyText(text)
 function Kit.Table(parent, config)
     local columns = config.columns
-    local rowHeight = config.rowHeight or ROW_HEIGHT
-    local headerHeight = config.header == false and 0 or HEADER_HEIGHT
     local checkSpan = config.check and CHECK_SPAN or 0
     local tbl = CreateFrame("Frame", nil, parent)
     tbl:EnableMouseWheel(true)
-    if not config.frameless then
-        Kit.Fill(tbl, "panel")
-        Kit.Edge(tbl, "hairline")
-    end
+    Kit.Fill(tbl, "panel")
+    Kit.Edge(tbl, "hairline")
 
     local rows, data, lefts, spans = {}, {}, {}, {}
     local checked, selected = {}, nil
     local offset, visible = 0, 0
-    local sortColumn, descending
-    local header, bar, render
+    local bar, render
 
     local empty = Kit.Text(tbl, "body", "muted")
     empty:SetPoint("LEFT", tbl, "LEFT", 30, 0)
@@ -1079,6 +1061,23 @@ function Kit.Table(parent, config)
     empty:SetWordWrap(true)
     empty:SetText(config.empty or "")
     empty:Hide()
+
+    local header = CreateFrame("Frame", nil, tbl)
+    header:SetPoint("TOPLEFT", tbl, "TOPLEFT", 1, -1)
+    header:SetPoint("TOPRIGHT", tbl, "TOPRIGHT", -SCROLL_GUTTER, -1)
+    header:SetHeight(HEADER_HEIGHT)
+    Kit.Rule(header, "BOTTOM", "hairline")
+    header.cells = {}
+    for index, column in ipairs(columns) do
+        local cell = { text = Kit.Text(header, "label", "muted") }
+        cell.text:SetJustifyH(column.align or "LEFT")
+        cell.text:SetText((column.label or ""):upper())
+        if column.tooltip then
+            cell.hotspot = CreateFrame("Button", nil, header)
+            Kit.Tooltip(cell.hotspot, column.tooltip)
+        end
+        header.cells[index] = cell
+    end
 
     local function placeCells(container, cells)
         for index in ipairs(columns) do
@@ -1095,7 +1094,7 @@ function Kit.Table(parent, config)
             if cell.hotspot then
                 cell.hotspot:ClearAllPoints()
                 cell.hotspot:SetPoint("TOPLEFT", container, "TOPLEFT", lefts[index], 0)
-                cell.hotspot:SetSize(spans[index], headerHeight)
+                cell.hotspot:SetSize(spans[index], HEADER_HEIGHT)
             end
         end
     end
@@ -1128,30 +1127,45 @@ function Kit.Table(parent, config)
         if row.check then row.check:Refresh() end
     end
 
+    local function enter(row)
+        row.hover = true
+        row.glow:Show()
+        if row.data.link then
+            GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+            GameTooltip:SetHyperlink(row.data.link)
+            GameTooltip:Show()
+        elseif GameTooltip:IsOwned(row) then
+            GameTooltip:Hide()
+        end
+    end
+
+    local function calm(row)
+        row.hover = false
+        row.glow:Hide()
+        if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
+    end
+
     function render()
         local total = #data
         offset = math.max(0, math.min(offset, total - visible))
         for slot = 1, visible do
-            local entry = data[slot + offset]
-            if entry then update(rows[slot], entry) end
-            rows[slot]:SetShown(entry ~= nil)
+            local row, entry = rows[slot], data[slot + offset]
+            if entry then
+                local moved = row.hover and row.data.link ~= entry.link
+                update(row, entry)
+                if moved then enter(row) end
+            end
+            row:SetShown(entry ~= nil)
         end
         for slot = visible + 1, #rows do rows[slot]:Hide() end
         bar:Paint(visible, total, offset)
         empty:SetShown(total == 0)
     end
 
-    local function calm(row)
-        row.glow:Hide()
-        if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
-        if row.hover and config.onLeave then config.onLeave(row.data, row) end
-        row.hover = false
-    end
-
     local function createRow(slot)
         local row = CreateFrame("Button", nil, tbl)
-        local y = -1 - headerHeight - (slot - 1) * rowHeight
-        row:SetHeight(rowHeight)
+        local y = -1 - HEADER_HEIGHT - (slot - 1) * ROW_HEIGHT
+        row:SetHeight(ROW_HEIGHT)
         row:SetPoint("TOPLEFT", tbl, "TOPLEFT", 1, y)
         row:SetPoint("TOPRIGHT", tbl, "TOPRIGHT", -SCROLL_GUTTER, y)
         if slot % 2 == 0 then Kit.Fill(row, "zebra") end
@@ -1162,14 +1176,25 @@ function Kit.Table(parent, config)
         for index, column in ipairs(columns) do
             local cell = {}
             if column.kind == "item" then
-                cell.icon = Kit.Icon(row, rowHeight - 11)
+                cell.icon = Kit.Icon(row, ROW_HEIGHT - 11)
                 cell.text = Kit.Text(row, "item")
             else
-                cell.text = Kit.Text(row, "body", column.role)
+                cell.text = Kit.Text(row, column.style, column.role)
             end
             cell.text:SetJustifyH(column.align or "LEFT")
             row.cells[index] = cell
         end
+        row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        row:SetScript("OnClick", function(self, button)
+            if config.onClick and config.onClick(self.data, button) then return end
+            if button ~= "LeftButton" or not config.onSelect then return end
+            selected = self.data.key
+            render()
+            config.onSelect(self.data)
+        end)
+        row:SetScript("OnEnter", enter)
+        row:SetScript("OnLeave", calm)
+        row:SetScript("OnHide", calm)
         if config.check then
             row.check = Kit.Check(row,
                 function() return row.data ~= nil and checked[row.data.key] end,
@@ -1180,27 +1205,13 @@ function Kit.Table(parent, config)
                     if config.onCheck then config.onCheck() end
                 end)
             row.check:SetPoint("LEFT", row, "LEFT", CELL_PAD, 0)
+            row:SetScript("OnLeave", function(self)
+                if not self.check:IsMouseOver() then calm(self) end
+            end)
+            row.check:HookScript("OnLeave", function()
+                if not row:IsMouseOver() then calm(row) end
+            end)
         end
-        row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        row:SetScript("OnClick", function(self, button)
-            if config.onClick and config.onClick(self.data, button) then return end
-            if button ~= "LeftButton" or not config.onSelect then return end
-            selected = self.data.key
-            render()
-            config.onSelect(self.data)
-        end)
-        row:SetScript("OnEnter", function(self)
-            self.hover = true
-            self.glow:Show()
-            if self.data.link then
-                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:SetHyperlink(self.data.link)
-            end
-            if config.onEnter then config.onEnter(self.data, self) end
-            if GameTooltip:IsOwned(self) then GameTooltip:Show() end
-        end)
-        row:SetScript("OnLeave", calm)
-        row:SetScript("OnHide", calm)
         placeCells(row, row.cells)
         return row
     end
@@ -1215,53 +1226,10 @@ function Kit.Table(parent, config)
             spans[index] = math.floor(inner * column.width)
             x = x + spans[index]
         end
-        if header then placeCells(header, header.cells) end
+        placeCells(header, header.cells)
         for _, row in ipairs(rows) do placeCells(row, row.cells) end
-        visible = math.max(0, math.floor((height - headerHeight - 2) / rowHeight))
+        visible = math.max(0, math.floor((height - HEADER_HEIGHT - 2) / ROW_HEIGHT))
         for slot = #rows + 1, visible do rows[slot] = createRow(slot) end
-    end
-
-    local function sortRows()
-        if not sortColumn then return end
-        local compare = sortColumn.sort
-        table.sort(data, function(a, b)
-            if descending then return compare(b, a) end
-            return compare(a, b)
-        end)
-    end
-
-    if headerHeight > 0 then
-        header = CreateFrame("Frame", nil, tbl)
-        header:SetPoint("TOPLEFT", tbl, "TOPLEFT", 1, -1)
-        header:SetPoint("TOPRIGHT", tbl, "TOPRIGHT", -SCROLL_GUTTER, -1)
-        header:SetHeight(headerHeight)
-        Kit.Rule(header, "BOTTOM", "hairline")
-        header.cells = {}
-        for index, column in ipairs(columns) do
-            local cell = { text = Kit.Text(header, "label", "muted") }
-            cell.text:SetJustifyH(column.align or "LEFT")
-            cell.text:SetText((column.label or ""):upper())
-            if column.tooltip or column.sort then
-                cell.hotspot = CreateFrame("Button", nil, header)
-                if column.tooltip then Kit.Tooltip(cell.hotspot, column.tooltip) end
-            end
-            if column.sort then
-                cell.hotspot:SetScript("OnClick", function()
-                    if sortColumn == column then
-                        descending = not descending
-                    else
-                        sortColumn, descending = column, false
-                    end
-                    for other, definition in ipairs(columns) do
-                        Theme.Bind(header.cells[other].text,
-                            definition == sortColumn and "accent" or "muted")
-                    end
-                    sortRows()
-                    render()
-                end)
-            end
-            header.cells[index] = cell
-        end
     end
 
     bar = Kit.ScrollBar(tbl, function(fraction)
@@ -1270,16 +1238,12 @@ function Kit.Table(parent, config)
         offset = target
         render()
     end)
-    bar:SetPoint("TOPRIGHT", tbl, "TOPRIGHT", -2, -headerHeight - 3)
+    bar:SetPoint("TOPRIGHT", tbl, "TOPRIGHT", -2, -HEADER_HEIGHT - 3)
     bar:SetPoint("BOTTOMRIGHT", tbl, "BOTTOMRIGHT", -2, 3)
 
     function tbl:SetRows(list)
         data = list
         if visible == 0 then fit() end
-        sortRows()
-        render()
-    end
-    function tbl:Render()
         render()
     end
     function tbl:Select(key)

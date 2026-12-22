@@ -434,7 +434,7 @@ local function createCard(rule)
     card.number = Kit.Text(head, "title", "muted")
     card.number:SetPoint("LEFT", head, "LEFT", HEAD_PAD, 0)
     card.number:SetWidth(NUMBER_WIDTH)
-    card.label = Kit.Text(head, "strong", "text")
+    card.label = Kit.Text(head, "item", "text")
     card.label:SetPoint("LEFT", card.number, "RIGHT", HEAD_GAP, 0)
 
     card.switch = Kit.Switch(head,
@@ -724,7 +724,7 @@ local function buildSide(parent)
     body:SetPoint("BOTTOMRIGHT", card.body, "BOTTOMRIGHT", -SIDE_PAD, SIDE_PAD)
     side.body = body
 
-    side.label = Kit.Text(body, "strong", "text")
+    side.label = Kit.Text(body, "item", "text")
     side.label:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
     side.label:SetWidth(width)
     side.label:SetWordWrap(true)

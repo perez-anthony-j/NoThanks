@@ -34,6 +34,7 @@ local catalog = {
     REMOVE_SELECTED = { "Remove from the blacklist (%d)" },
     BLACKLIST_HINT = { "Select items in the list to add them to the blacklist." },
     REMOVE_HINT = { "Select items in the list to remove them from the blacklist." },
+    REMOVE_QUICK_HINT = { "%s an item to remove it from the blacklist." },
     EMPTY_LOOT = { "No loot yet." },
     EMPTY_BLACKLIST = { "The blacklist is empty. Select items on the Loot tab to add them." },
     EMPTY_FILTER = { "No items found." },

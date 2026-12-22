@@ -28,7 +28,7 @@ SlashCmdList.NOTHANKS = function(message)
     if command == "" then
         UI.Toggle()
     elseif command == "new" or command == "old" then
-        UI.UseWorkbench(command == "new")
+        UI.SwitchWindow(command == "new")
     elseif command == "dev" then
         devCommand(argument)
     else

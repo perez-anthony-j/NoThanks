@@ -38,8 +38,12 @@ local pages, tabs = {}, {}
 local frame, body
 local current = "loot"
 
+local function leavePage()
+    local leave = pages[current].leave
+    if leave then leave() end
+end
+
 local function showPage(key)
-    if pages[current].leave then pages[current].leave() end
     current = key
     local page = pages[key]
     if not page.frame then
@@ -88,7 +92,10 @@ local function createTab(header, key)
     tab:SetScript("OnEnter", function(self) self.hover = true; paint() end)
     tab:SetScript("OnLeave", leave)
     tab:SetScript("OnHide", leave)
-    tab:SetScript("OnClick", function() showPage(key) end)
+    tab:SetScript("OnClick", function()
+        leavePage()
+        showPage(key)
+    end)
     return tab
 end
 
@@ -159,8 +166,8 @@ local function build()
     body:SetPoint("TOPLEFT", frame, "TOPLEFT", 1 + PAD, -(1 + HEADER + PAD))
     body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(1 + PAD), 1 + PAD)
 
-    frame:SetScript("OnShow", function(self)
-        self:SetScale(Storage.account.windowScale)
+    frame:SetScript("OnShow", function()
+        Workbench.SetScale(Storage.account.windowScale)
         showPage(current)
     end)
 end
@@ -171,8 +178,9 @@ end
 ---   once, the first time the page is shown; parent fills the area under the header inside its
 ---   padding, see Workbench.Metrics for its size. refresh runs after build, and then on every
 ---   Workbench.Refresh while the page is the visible one. leave runs on the current page each
----   time a tab is chosen or the window opens, including when the same page is chosen again; it
----   can run before build.
+---   time the player clicks a tab, including the tab already showing, and each time
+---   Workbench.Open is called. It does not run when the window is closed, or shown again by
+---   Workbench.Toggle. It can run before build.
 function Workbench.RegisterPage(key, page)
     pages[key] = page
 end
@@ -191,10 +199,11 @@ function Workbench.Toggle()
     frame:SetShown(not frame:IsShown())
 end
 
---- Shows the window on the given tab.
+--- Shows the window on the given tab, after running the current page's leave.
 --- @param tab string "loot", "blacklist", "rules", "log" or "options"
 function Workbench.Open(tab)
     if not frame then build() end
+    leavePage()
     if frame:IsShown() then
         showPage(tab)
     else
@@ -208,7 +217,8 @@ function Workbench.Hide()
     if frame then frame:Hide() end
 end
 
---- Saves the window scale and applies it, keeping the window's centre where it is.
+--- Saves the window scale and applies it, keeping the window's centre where it is. The window
+--- applies the saved scale this way each time it is shown.
 --- @param value number scale, 1 is 100%
 function Workbench.SetScale(value)
     Storage.account.windowScale = value

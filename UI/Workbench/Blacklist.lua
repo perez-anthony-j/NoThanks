@@ -11,5 +11,6 @@ Workbench.RegisterPage("blacklist", Workbench.Items.Page({
     countLabel = "COL_LEFT",
     actionLabel = "REMOVE_SELECTED",
     actionHint = "REMOVE_HINT",
+    quickHint = "REMOVE_QUICK_HINT",
     actionVariant = "outline",
 }))

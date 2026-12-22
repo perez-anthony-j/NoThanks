@@ -7,7 +7,8 @@ local STATUS_GAP = 10
 local REFRESH_DELAY = 0.3
 
 local status, list
-local unresolved, refreshQueued = false, false
+local waiting, retried = {}, {}
+local refreshQueued = false
 
 local function cause(row)
     if row.by == "blacklist" then return ns.L.LOG_BLACKLIST end
@@ -33,7 +34,10 @@ Workbench.RegisterPage("log", {
         list = Kit.Table(parent, {
             columns = {
                 { label = ns.L.COL_ITEM, width = 0.30, kind = "item" },
-                { label = ns.L.LOG_COL_CAUSE, width = 0.42, value = cause, role = "secondary" },
+                {
+                    label = ns.L.LOG_COL_CAUSE, width = 0.42, value = cause, role = "secondary",
+                    style = "item",
+                },
                 { label = ns.L.LOG_COL_ACTION, width = 0.16, value = action },
                 { label = ns.L.LOG_COL_WHEN, width = 0.12, align = "RIGHT", value = when, role = "muted" },
             },
@@ -43,8 +47,11 @@ Workbench.RegisterPage("log", {
         list:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
 
         parent:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-        parent:SetScript("OnEvent", function()
-            if not parent:IsVisible() or not unresolved or refreshQueued then return end
+        parent:SetScript("OnEvent", function(_, _, itemID)
+            if not waiting[itemID] then return end
+            waiting[itemID] = nil
+            retried[itemID] = true
+            if refreshQueued then return end
             refreshQueued = true
             C_Timer.After(REFRESH_DELAY, function()
                 refreshQueued = false
@@ -54,10 +61,10 @@ Workbench.RegisterPage("log", {
     end,
     refresh = function()
         local rows = {}
-        unresolved = false
+        wipe(waiting)
         for index, entry in ipairs(Storage.Log()) do
             local name, link, quality = ns.ItemInfo(entry.itemID)
-            if not name then unresolved = true end
+            if not name and not retried[entry.itemID] then waiting[entry.itemID] = true end
             rows[index] = {
                 itemID = entry.itemID,
                 name = name,
