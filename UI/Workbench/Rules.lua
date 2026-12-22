@@ -354,7 +354,7 @@ local function matchRow(index)
     row.label:SetPoint("LEFT", row.icon, "RIGHT", ITEM_GAP, 0)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnClick", function(self, button)
-        if not ns.UI.List.QuickBinding(button) then return end
+        if not Workbench.Items.QuickBinding(button) then return end
         local rule = selectedRule()
         if rule.whitelist[Storage.Key(self.itemID)] then
             Storage.RemoveWhitelist(rule, self.itemID)

@@ -1,5 +1,5 @@
 local addonName, ns = ...
-local Workbench, UI = ns.Workbench, ns.UI
+local Workbench = ns.Workbench
 local Theme, Kit = Workbench.Theme, Workbench.Kit
 
 local FONT_PATH = "Interface\\AddOns\\NoThanks\\Media\\Fonts\\"
@@ -102,6 +102,9 @@ local DAY_SPAN = 24 * 60 * 60
 local ITEM_DELAY = 0.3
 local TOOLTIP_ROOM = 320
 local TOOLTIP_GAP = 4
+
+local Coins = (C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString)
+    or GetCoinTextureString or ns.Money
 
 --- Sizes of the kit's own widgets, in UI units, for a page that lays its content out against
 --- them: the height of a button, field, dropdown or segmented group; the width of the scroll bar
@@ -374,9 +377,9 @@ end
 --- @return string text coins, or the "No sell price" / "No data" label
 --- @return string role "text" for a price, "muted" for a label
 function Kit.Money(copper)
-    local text = UI.MoneyShort(copper)
-    if type(copper) == "number" and copper > 0 then return text, "text" end
-    return text, "muted"
+    if type(copper) ~= "number" then return ns.L.PRICE_UNKNOWN, "muted" end
+    if copper <= 0 then return ns.L.PRICE_NONE, "muted" end
+    return Coins(copper), "text"
 end
 
 --- Formats a timestamp as the time elapsed since then ("just now", "5m ago", "3h ago", "2d ago").

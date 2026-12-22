@@ -11,7 +11,6 @@ ns.Prices = {}
 ns.Loot = {}
 ns.Destroy = {}
 ns.Minimap = {}
-ns.UI = {}
 ns.L = {}
 ns.CEILING = 2 ^ 31
 

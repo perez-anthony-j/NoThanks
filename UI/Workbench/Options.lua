@@ -171,9 +171,6 @@ local function build(parent)
             Storage.account.minimap.hide = not on
             ns.Minimap.SetShown(on)
         end))
-    setting(window, ns.L.SETTING_WORKBENCH, ns.L.SETTING_WORKBENCH_HELP, Kit.Switch(window.body,
-        function() return Storage.account.workbench end,
-        function(on) ns.UI.UseWorkbench(on) end))
 
     local blacklist = section(columns[2], ns.L.SECTION_BLACKLIST)
     quickRow = setting(blacklist, ns.L.SETTING_QUICKADD, quickAddHelp(),

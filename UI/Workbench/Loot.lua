@@ -59,6 +59,11 @@ local function inWindow(seen)
     return seen >= time() - WEEK_SPAN
 end
 
+local function looted(key, itemID, record)
+    return inWindow(record.seen)
+        and not (Storage.IsBlacklisted(key) or Filter.IsQuestItem(itemID))
+end
+
 local function auctionValue(entry)
     if entry.unauctionable then return ns.L[entry.unauctionable] end
     return Prices.Auction(entry.itemID, entry.link)
@@ -218,6 +223,33 @@ local function showPanel(page)
     page.bulk:SetText(string.format(ns.L[page.spec.bulkLabel], count))
 end
 
+--- Counts the items a tab lists before the search and quality filters, for the tab's count in
+--- the header.
+--- @param tab string "loot" or "blacklist"
+--- @return number total
+function Items.TabTotal(tab)
+    local total = 0
+    if tab == "blacklist" then
+        for _ in pairs(Storage.Blacklist()) do total = total + 1 end
+        return total
+    end
+    for key, record in pairs(Storage.History()) do
+        if looted(key, tonumber(key), record) then total = total + 1 end
+    end
+    return total
+end
+
+--- Tells whether a click is the quick-click the player chose in the options.
+--- @param button string mouse button of the click, "LeftButton" or "RightButton"
+--- @return boolean quick
+function Items.QuickBinding(button)
+    local binding = Storage.account.quickAddBinding
+    if binding == "RIGHT" then return button == "RightButton" end
+    if button ~= "LeftButton" then return false end
+    if binding == "SHIFT" then return IsShiftKeyDown() end
+    return IsControlKeyDown()
+end
+
 function Items.ClearSelection()
     for _, page in ipairs(pages) do
         page.list:ClearChecked()
@@ -345,7 +377,7 @@ local function buildList(page, parent, width)
             Workbench.Refresh()
         end,
         onClick = function(entry, button)
-            if ns.UI.List.QuickBinding(button) then
+            if Items.QuickBinding(button) then
                 act(page, { entry.key })
                 return true
             end
@@ -574,10 +606,7 @@ end
 
 Workbench.RegisterPage("loot", Items.Page({
     source = Storage.History,
-    lists = function(key, itemID, record)
-        return inWindow(record.seen)
-            and not (Storage.IsBlacklisted(key) or Filter.IsQuestItem(itemID))
-    end,
+    lists = looted,
     count = function(record) return record.count end,
     before = function(a, b) return a.seen > b.seen end,
     empty = function()

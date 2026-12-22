@@ -3,18 +3,13 @@ local Button = ns.Minimap
 
 local ICON = "Interface\\AddOns\\NoThanks\\Media\\icon.tga"
 
-local function onClick(_, button)
-    if button == "RightButton" then
-        ns.UI.Open("options")
-    else
-        ns.UI.Toggle()
-    end
+local function onClick()
+    ns.Workbench.Toggle()
 end
 
 local function onTooltipShow(tip)
     tip:AddLine("No Thanks!")
-    tip:AddLine(ns.L.MINIMAP_LEFT_CLICK, 1, 1, 1)
-    tip:AddLine(ns.L.MINIMAP_RIGHT_CLICK, 1, 1, 1)
+    tip:AddLine(ns.L.MINIMAP_CLICK, 1, 1, 1)
 end
 
 function Button.Initialise()

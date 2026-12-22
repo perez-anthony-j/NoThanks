@@ -20,8 +20,8 @@ local CLOSE_SIZE = 24
 local CLOSE_INSET = 10
 local ORDER = { "loot", "blacklist", "rules", "log", "options" }
 local COUNTS = {
-    loot = function() return ns.UI.List.TabTotal("loot") end,
-    blacklist = function() return ns.UI.List.TabTotal("blacklist") end,
+    loot = function() return Workbench.Items.TabTotal("loot") end,
+    blacklist = function() return Workbench.Items.TabTotal("blacklist") end,
     rules = function() return #Storage.Rules() end,
     log = function() return #Storage.Log() end,
 }
@@ -177,9 +177,8 @@ end
 ---   once, the first time the page is shown; parent fills the area under the header inside its
 ---   padding, see Workbench.Metrics for its size. refresh runs after build, and then on every
 ---   Workbench.Refresh while the page is the visible one. leave runs on the current page each
----   time the player clicks a tab, including the tab already showing, and each time
----   Workbench.Open is called. It does not run when the window is closed, or shown again by
----   Workbench.Toggle. It can run before build.
+---   time the player clicks a tab, including the tab already showing. It does not run when the
+---   window is closed, or shown again by Workbench.Toggle. It can run before build.
 function Workbench.RegisterPage(key, page)
     pages[key] = page
 end
@@ -196,24 +195,6 @@ end
 function Workbench.Toggle()
     if not frame then build() end
     frame:SetShown(not frame:IsShown())
-end
-
---- Shows the window on the given tab, after running the current page's leave.
---- @param tab string "loot", "blacklist", "rules", "log" or "options"
-function Workbench.Open(tab)
-    if not frame then build() end
-    leavePage()
-    if frame:IsShown() then
-        showPage(tab)
-    else
-        current = tab
-        frame:Show()
-    end
-end
-
---- Hides the window.
-function Workbench.Hide()
-    if frame then frame:Hide() end
 end
 
 --- Saves the window scale and applies it, keeping the window's center where it is. The window

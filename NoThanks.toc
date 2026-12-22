@@ -29,9 +29,6 @@ Core/History.lua
 Core/Prices.lua
 Core/Wrapper.lua
 Core/Loot.lua
-UI/Widgets.lua
-UI/ItemList.lua
-UI/Window.lua
 UI/Workbench/Theme.lua
 UI/Workbench/Kit.lua
 UI/Workbench/Shell.lua
@@ -41,6 +38,5 @@ UI/Workbench/Rules.lua
 UI/Workbench/Log.lua
 UI/Workbench/Profiles.lua
 UI/Workbench/Options.lua
-UI/Switch.lua
 UI/OptionsStub.lua
 Core/Commands.lua

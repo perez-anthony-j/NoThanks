@@ -1,5 +1,5 @@
 local addonName, ns = ...
-local Storage, AutoLoot, Loot, UI = ns.Storage, ns.AutoLoot, ns.Loot, ns.UI
+local Storage, AutoLoot, Loot, Workbench = ns.Storage, ns.AutoLoot, ns.Loot, ns.Workbench
 local Button = ns.Minimap
 
 local function devCommand(argument)
@@ -26,15 +26,11 @@ SlashCmdList.NOTHANKS = function(message)
     local command, argument = (message or ""):match("^(%S*)%s*(.-)$")
     command = (command or ""):lower()
     if command == "" then
-        UI.Toggle()
-    elseif command == "new" or command == "old" then
-        UI.SwitchWindow(command == "new")
+        Workbench.Toggle()
     elseif command == "dev" then
         devCommand(argument)
     else
         ns.Print("/nothanks, /noty, /nt — open the window")
-        ns.Print("/nothanks new — use the new window (preview)")
-        ns.Print("/nothanks old — use the current window")
         ns.Print("/nothanks dev add|remove <itemID> — seed the blacklist for testing")
     end
 end
@@ -64,6 +60,6 @@ bootstrap:SetScript("OnEvent", function(self, event, loaded)
     Button.Initialise()
     Loot.Initialise()
     AutoLoot.Initialise()
-    UI.RegisterOptions()
+    Workbench.RegisterOptions()
     ns.Resync()
 end)

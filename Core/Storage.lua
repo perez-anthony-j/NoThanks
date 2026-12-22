@@ -14,7 +14,6 @@ local ACCOUNT_DEFAULTS = {
     lootWindow = "WEEK",
     priceSource = "auto",
     theme = "ember",
-    workbench = false,
     profiles = "table",
     minimap = "table",
     rules = "table",
@@ -53,6 +52,7 @@ function Storage.Initialise()
         NoThanksDB.announce = NoThanksDB.skipMessage and "CHAT" or "NONE"
         NoThanksDB.skipMessage = nil
     end
+    NoThanksDB.workbench = nil
     applyDefaults(NoThanksDB, ACCOUNT_DEFAULTS)
     applyDefaults(NoThanksCharDB, CHARACTER_DEFAULTS)
     Storage.account = NoThanksDB
