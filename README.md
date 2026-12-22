@@ -10,6 +10,8 @@ silver, cloth armour your warrior will never wear, anything below a level you se
 rule matches stay on the corpse when you loot, or go to your bags and get destroyed. A
 per-character blacklist names the one-off items no rule should have to describe.
 
+![The Loot tab](.github/screenshots/loot.png)
+
 ## Install
 
 Get it from CurseForge, or download a release zip from the
@@ -41,6 +43,8 @@ For a single item, select its row on the **Loot** tab and press **Add to the bla
 ## Rules
 
 A rule is a set of criteria and one action. **Add a rule** opens the form.
+
+![The rule editor](.github/screenshots/rule-editor.png)
 
 - **Quality is one of** — tick any number of qualities.
 - **Item type** and **Item subtype** — the client's own categories, so **Armor** with
@@ -77,6 +81,8 @@ it back to **Account** and every character has it again.
 
 ### Order
 
+![The Rules tab](.github/screenshots/rules.png)
+
 Rules run top to bottom and the first match wins. A new rule goes to the top of the list.
 **Move up** and **Move down** reorder them. Order matters when two rules match the same
 item and want different things — put the exception above the broad rule.
@@ -98,6 +104,8 @@ Exempt items belong to the rule, and go with it when you delete it.
 ## The blacklist
 
 The blacklist names single items, per character, and needs no criteria to match.
+
+![The Blacklist tab](.github/screenshots/blacklist.png)
 
 Select rows and use the button at the bottom to add or remove in bulk. To change a single
 item, click it with your **Quick-click modifier** — Shift, Ctrl or right-click,
@@ -142,6 +150,10 @@ Epic items and quest items are never destroyed.
 - **Rules** holds your rules, in the order they run.
 - **Log** is the last 500 decisions on this character: what acted, what it did, when.
 - **Options** holds the settings below.
+
+The **Color theme** option changes the window's colors. There are sixteen themes.
+
+![The sixteen color themes](.github/screenshots/themes.png)
 
 ## Options
 
