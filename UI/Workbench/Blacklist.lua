@@ -1,10 +1,15 @@
 local addonName, ns = ...
 local Workbench, Storage = ns.Workbench, ns.Storage
-local Theme, Kit = Workbench.Theme, Workbench.Kit
 
-Workbench.RegisterPage("blacklist", {
-    build = function(parent)
-    end,
-    refresh = function()
-    end,
-})
+Workbench.RegisterPage("blacklist", Workbench.Items.Page({
+    source = Storage.Blacklist,
+    lists = function() return true end,
+    count = function(record) return record.skipped or 0 end,
+    before = function(a, b) return (a.name or a.key) < (b.name or b.key) end,
+    empty = function() return ns.L.EMPTY_BLACKLIST end,
+    act = Storage.Remove,
+    countLabel = "COL_LEFT",
+    actionLabel = "REMOVE_SELECTED",
+    actionHint = "REMOVE_HINT",
+    actionVariant = "outline",
+}))
