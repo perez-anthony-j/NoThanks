@@ -1051,7 +1051,7 @@ end
 ---   frame:SetRows(list) (shows the list; it is sorted in place when a sort is active),
 ---   frame:Render() (repaints the current rows),
 ---   frame:Select(key) and frame:Selected() (the washed row; nil for none),
----   frame:Checked() (list of ticked keys) and frame:ClearChecked(),
+---   frame:Checked() (list of ticked keys), frame:ToggleChecked(key) and frame:ClearChecked(),
 ---   frame:ScrollTo(index) (puts that row at the top),
 ---   frame:SetEmptyText(text)
 function Kit.Table(parent, config)
@@ -1293,6 +1293,10 @@ function Kit.Table(parent, config)
         local keys = {}
         for key in pairs(checked) do keys[#keys + 1] = key end
         return keys
+    end
+    function tbl:ToggleChecked(key)
+        checked[key] = not checked[key] or nil
+        render()
     end
     function tbl:ClearChecked()
         checked = {}
