@@ -203,6 +203,13 @@ function Storage.Remove(itemID)
     return true
 end
 
+--- Puts an item's blacklist entry back to an earlier state.
+--- @param itemID number|string
+--- @param record table|nil the entry to store; nil takes the item off the blacklist
+function Storage.RestoreBlacklist(itemID, record)
+    Storage.character.blacklist[Storage.Key(itemID)] = record
+end
+
 function Storage.AddWhitelist(rule, itemID)
     local key = Storage.Key(itemID)
     if not key or rule.whitelist[key] then return false end

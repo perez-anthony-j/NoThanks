@@ -6,6 +6,7 @@ local Theme, Kit = Workbench.Theme, Workbench.Kit
 local QUALITIES = { 0, 1, 2, 3, 4 }
 local UNAUCTIONABLE = { [1] = "PRICE_BOP", [4] = "PRICE_QUEST" }
 local SEARCH_DELAY = 0.25
+local RESET_GAP = 10
 local WEEK_SPAN = 7 * 24 * 60 * 60
 local SEPARATOR = " \194\183 "
 local TOOLBAR = 24
@@ -15,9 +16,6 @@ local SEARCH_WIDTH = 160
 local SWATCH = 14
 local SWATCH_GAP = 5
 local CAPTION_GAP = 6
-local STATUS_WIDTH = 112
-local NOTICE_GAP = 8
-local NOTICE_WIDTH = 240
 local PANEL_PAD = 14
 local PANEL_GAP = 11
 local PANEL_ICON = 38
@@ -98,7 +96,20 @@ local function collect(page)
             end
         end
     end
-    table.sort(entries, spec.before)
+    local column = page.columns[page.sort.index]
+    if column then
+        for _, entry in ipairs(entries) do entry.rank = column.rank(entry) end
+        local descending = page.sort.descending
+        table.sort(entries, function(a, b)
+            if a.rank == b.rank then return a.key < b.key end
+            if a.rank == nil then return false end
+            if b.rank == nil then return true end
+            if descending then return a.rank > b.rank end
+            return a.rank < b.rank
+        end)
+    else
+        table.sort(entries, spec.before)
+    end
     page.entries, page.total = entries, total
 end
 
@@ -211,16 +222,25 @@ function Items.ClearSelection()
     for _, page in ipairs(pages) do
         page.list:ClearChecked()
         page.list:ScrollTo(1)
-        page.notice:SetText("")
     end
 end
 
 local function act(page, keys)
-    for _, key in ipairs(keys) do page.spec.act(key) end
+    local blacklist, before = Storage.Blacklist(), {}
+    for _, key in ipairs(keys) do
+        before[key] = blacklist[key] or false
+        page.spec.act(key)
+    end
     Items.ClearSelection()
-    page.notice:SetText(Kit.Count(page.spec.doneLabel, #keys))
     ns.Resync()
     Workbench.Refresh()
+    Kit.Toast(Kit.Count(page.spec.doneLabel, #keys), function()
+        for key, record in pairs(before) do
+            Storage.RestoreBlacklist(key, record or nil)
+        end
+        ns.Resync()
+        Workbench.Refresh()
+    end)
 end
 
 local function pickQuality(quality)
@@ -280,23 +300,48 @@ end
 
 local function buildList(page, parent, width)
     local spec = page.spec
+    page.sort = {}
+    page.columns = {
+        {
+            label = ns.L.COL_ITEM, width = 0.43, kind = "item", sortable = true,
+            rank = function(entry) return entry.name and entry.name:lower() end,
+        },
+        {
+            label = ns.L[spec.countLabel], width = 0.13, align = "RIGHT", role = "secondary",
+            value = function(entry) return tostring(entry.count) end,
+            sortable = true, highFirst = true,
+            rank = function(entry) return entry.count end,
+        },
+        {
+            label = ns.L.COL_VENDOR, width = 0.22, align = "RIGHT", kind = "money",
+            value = function(entry) return Prices.Vendor(entry.itemID) end,
+            sortable = true, highFirst = true,
+            rank = function(entry) return Prices.Vendor(entry.itemID) end,
+        },
+        {
+            label = ns.L.COL_AUCTION, width = 0.22, align = "RIGHT", kind = "money",
+            value = auctionValue, tooltip = auctionLegend,
+            sortable = true, highFirst = true,
+            rank = function(entry)
+                local value = auctionValue(entry)
+                return type(value) == "number" and value or nil
+            end,
+        },
+    }
     page.list = Kit.Table(parent, {
         check = true,
-        columns = {
-            { label = ns.L.COL_ITEM, width = 0.43, kind = "item" },
-            {
-                label = ns.L[spec.countLabel], width = 0.13, align = "RIGHT", role = "secondary",
-                value = function(entry) return tostring(entry.count) end,
-            },
-            {
-                label = ns.L.COL_VENDOR, width = 0.22, align = "RIGHT", kind = "money",
-                value = function(entry) return Prices.Vendor(entry.itemID) end,
-            },
-            {
-                label = ns.L.COL_AUCTION, width = 0.22, align = "RIGHT", kind = "money",
-                value = auctionValue, tooltip = auctionLegend,
-            },
-        },
+        columns = page.columns,
+        onSort = function(index)
+            local sort = page.sort
+            if sort.index == index then
+                sort.descending = not sort.descending
+            else
+                sort.index, sort.descending = index, page.columns[index].highFirst or false
+            end
+            page.list:SetSort(sort.index, sort.descending)
+            page.list:ScrollTo(1)
+            Workbench.Refresh()
+        end,
         onClick = function(entry, button)
             if ns.UI.List.QuickBinding(button) then
                 act(page, { entry.key })
@@ -305,18 +350,15 @@ local function buildList(page, parent, width)
             local count = #page.list:Checked()
             if button == "RightButton" or IsModifierKeyDown() or count > 1 then
                 page.list:ToggleChecked(entry.key)
-                page.notice:SetText("")
                 showPanel(page)
                 return true
             end
             if count == 1 then page.list:ClearChecked() end
         end,
         onSelect = function()
-            page.notice:SetText("")
             showPanel(page)
         end,
         onCheck = function()
-            page.notice:SetText("")
             showPanel(page)
         end,
     })
@@ -328,11 +370,14 @@ local function buildFooter(page, parent, width)
     local middle = math.floor(FOOTER / 2)
     page.status = Kit.Text(parent, "body", "secondary")
     page.status:SetPoint("LEFT", parent, "BOTTOMLEFT", 0, middle)
-    page.status:SetWidth(STATUS_WIDTH)
 
-    page.notice = Kit.Text(parent, "body", "secondary")
-    page.notice:SetPoint("LEFT", page.status, "RIGHT", NOTICE_GAP, 0)
-    page.notice:SetWidth(NOTICE_WIDTH)
+    page.reset = Kit.Button(parent, ns.L.CLEAR_FILTERS, function()
+        Items.search, Items.qualities = "", {}
+        page.sort = {}
+        page.list:SetSort()
+        Items.ClearSelection()
+        Workbench.Refresh()
+    end, "link")
 
     if not page.spec.history then return end
     page.clearHistory = Kit.Button(parent, ns.L.CLEAR_HISTORY, function()
@@ -484,6 +529,8 @@ local function refresh(page)
     else
         page.status:SetText(Kit.Count("COUNT_ITEMS", page.total))
     end
+    page.reset:SetShown(filtering() or page.sort.index ~= nil)
+    page.reset:SetPoint("LEFT", page.status, "LEFT", page.status:GetStringWidth() + RESET_GAP, 0)
     if page.clearHistory then page.clearHistory:SetShown(next(Storage.History()) ~= nil) end
     showPanel(page)
 end
@@ -506,7 +553,7 @@ end
 ---   actionLabel    locale key, label of the side panel's button for one item
 ---   bulkLabel      locale key, format with one %d, label of the side panel's button for the
 ---                  ticked items
----   doneLabel      locale key prefix for Kit.Count, the notice shown after the action
+---   doneLabel      locale key prefix for Kit.Count, the toast shown after the action
 ---   quickHint      locale key, format with one %s for the quick-click name, shown under the
 ---                  side panel's button
 ---   actionVariant  Kit.Button variant of both side panel buttons

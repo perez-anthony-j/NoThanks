@@ -9,6 +9,15 @@ local LENS = "Interface\\Common\\UI-Searchbox-Icon"
 local UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local WINDOW_NAME = "NoThanksWorkbench"
 local DIALOG_NAME = "NoThanksWorkbenchDialog"
+local SORT_ROWS = 4
+local SORT_GAP = 5
+local TOAST_HOLD = 5.5
+local TOAST_GAP = 7
+local TOAST_FADE = 0.5
+local TOAST_PAD = 12
+local TOAST_HEIGHT = 38
+local TOAST_INSET = 44
+local TOAST_LEVEL = 60
 
 local FONTS = {
     body = { "Barlow-Regular", 11 },
@@ -263,10 +272,34 @@ function Kit.Tooltip(frame, source, anchor)
     frame:HookScript("OnHide", hide)
 end
 
+local placement = {}
+
+local function placeComparisons()
+    if not GameTooltip:IsShown() or GameTooltip:GetOwner() ~= placement.owner then return end
+    local near, far, gap = "TOPLEFT", "TOPRIGHT", TOOLTIP_GAP
+    if placement.leftward then near, far, gap = far, near, -gap end
+    local previous = GameTooltip
+    for _, compare in ipairs({ ShoppingTooltip1, ShoppingTooltip2 }) do
+        if compare:IsShown() then
+            compare:ClearAllPoints()
+            compare:SetPoint(near, previous, far, gap, 0)
+            previous = compare
+        end
+    end
+end
+
+if GameTooltip_ShowCompareItem then
+    hooksecurefunc("GameTooltip_ShowCompareItem", placeComparisons)
+end
+if TooltipComparisonManager and TooltipComparisonManager.AnchorShoppingTooltips then
+    hooksecurefunc(TooltipComparisonManager, "AnchorShoppingTooltips", placeComparisons)
+end
+
 --- Shows an item's game tooltip beside the Workbench window instead of over it: the tooltip's
 --- top left corner sits 4 to the right of the window's top right corner. When the screen has
 --- less than 320 free to the right of the window and more free to its left, the tooltip goes on
---- the left, its top right corner against the window's top left corner. The caller may add
+--- the left, its top right corner against the window's top left corner. Item comparison
+--- tooltips line up beyond it, away from the window. The caller may add
 --- lines, then calls GameTooltip:Show(). Hide it while GameTooltip:IsOwned(owner).
 --- @param owner table the hovered frame
 --- @param link string item link, or "item:" and the item's ID
@@ -277,13 +310,16 @@ function Kit.ItemTooltip(owner, link)
     local left = window:GetLeft() * unit
     local right = UIParent:GetRight() * UIParent:GetEffectiveScale() / scale
         - window:GetRight() * unit
+    placement.owner = owner
+    placement.leftward = right < TOOLTIP_ROOM and left > right
     GameTooltip:SetOwner(owner, "ANCHOR_NONE")
-    if right < TOOLTIP_ROOM and left > right then
+    if placement.leftward then
         GameTooltip:SetPoint("TOPRIGHT", window, "TOPLEFT", -TOOLTIP_GAP, 0)
     else
         GameTooltip:SetPoint("TOPLEFT", window, "TOPRIGHT", TOOLTIP_GAP, 0)
     end
     GameTooltip:SetHyperlink(link)
+    placeComparisons()
 end
 
 --- Refreshes the window when the game delivers data for an item a page drew without its name.
@@ -1099,6 +1135,29 @@ function Kit.Scroller(parent)
     return scroller
 end
 
+local function sortArrow(parent)
+    local arrow = CreateFrame("Frame", nil, parent)
+    arrow:SetSize(SORT_ROWS * 2 - 1, SORT_ROWS)
+    arrow:Hide()
+    local bars = {}
+    for row = 1, SORT_ROWS do
+        bars[row] = arrow:CreateTexture(nil, "OVERLAY")
+        bars[row]:SetSize(row * 2 - 1, 1)
+        Theme.Bind(bars[row], "accent")
+    end
+    function arrow:Point(descending)
+        for row, bar in ipairs(bars) do
+            bar:ClearAllPoints()
+            if descending then
+                bar:SetPoint("BOTTOM", self, "BOTTOM", 0, row - 1)
+            else
+                bar:SetPoint("TOP", self, "TOP", 0, 1 - row)
+            end
+        end
+    end
+    return arrow
+end
+
 --- Creates a table: a header row over virtualised rows, with zebra striping, a wash on the
 --- selected row, wheel scrolling and a scroll bar. Anchor or size the returned frame; it shows
 --- as many rows as fit its height. A row whose data has a `link` shows that item's tooltip on
@@ -1113,6 +1172,7 @@ end
 ---   onClick    fun(data, mouseButton): boolean called first on any left or right click; return
 ---              true to stop the click from selecting the row (the quick-click modifier)
 ---   onCheck    fun() called after a checkbox changes
+---   onSort     fun(index) called after a click on the header of a sortable column
 ---
 --- Column fields:
 ---   label    header text, shown upper-case
@@ -1127,6 +1187,7 @@ end
 ---   role     colour role for a "text" cell when value returns none, default "text"
 ---   style    font style for a "text" cell, see Kit.Text, default "body"
 ---   tooltip  Kit.Tooltip source for the header cell
+---   sortable true makes the header clickable; it brightens under the mouse
 ---
 --- Row data is any table. Selection and checkboxes identify a row by data.key, so those
 --- features need a stable `key` on every row.
@@ -1137,6 +1198,8 @@ end
 ---   frame:Select(key) and frame:Selected() (the washed row; nil for none),
 ---   frame:Checked() (list of ticked keys), frame:ToggleChecked(key) and frame:ClearChecked(),
 ---   frame:ScrollTo(index) (puts that row at the top),
+---   frame:SetSort(index, descending) (marks that column's header with an arrow, pointing down
+---   when descending; a nil index marks none; the caller orders the rows),
 ---   frame:SetEmptyText(text)
 function Kit.Table(parent, config)
     local columns = config.columns
@@ -1161,6 +1224,12 @@ function Kit.Table(parent, config)
     empty:Hide()
 
     local header = CreateFrame("Frame", nil, tbl)
+    local sorted
+    local function paintHeader(index)
+        local cell = header.cells[index]
+        local lit = index == sorted or cell.hotspot.hover
+        Theme.Bind(cell.text, lit and "text" or "muted")
+    end
     header:SetPoint("TOPLEFT", tbl, "TOPLEFT", 1, -1)
     header:SetPoint("TOPRIGHT", tbl, "TOPRIGHT", -SCROLL_GUTTER, -1)
     header:SetHeight(HEADER_HEIGHT)
@@ -1170,11 +1239,33 @@ function Kit.Table(parent, config)
         local cell = { text = Kit.Text(header, "label", "muted") }
         cell.text:SetJustifyH(column.align or "LEFT")
         cell.text:SetText((column.label or ""):upper())
-        if column.tooltip then
+        if column.tooltip or column.sortable then
             cell.hotspot = CreateFrame("Button", nil, header)
-            Kit.Tooltip(cell.hotspot, column.tooltip)
         end
+        if column.sortable then
+            cell.arrow = sortArrow(header)
+            local reach = cell.text:GetStringWidth() + SORT_GAP
+            if column.align == "RIGHT" then
+                cell.arrow:SetPoint("RIGHT", cell.text, "RIGHT", -reach, 0)
+            else
+                cell.arrow:SetPoint("LEFT", cell.text, "LEFT", reach, 0)
+            end
+            Kit.Hoverable(cell.hotspot, function() paintHeader(index) end)
+            cell.hotspot:SetScript("OnClick", function() config.onSort(index) end)
+        end
+        if column.tooltip then Kit.Tooltip(cell.hotspot, column.tooltip) end
         header.cells[index] = cell
+    end
+
+    function tbl:SetSort(index, descending)
+        sorted = index
+        for position, cell in ipairs(header.cells) do
+            if cell.arrow then
+                cell.arrow:SetShown(position == index)
+                cell.arrow:Point(descending)
+                paintHeader(position)
+            end
+        end
     end
 
     local function placeCells(container, cells)
@@ -1622,4 +1713,63 @@ end
 --- Closes the confirmation dialog, if it is open, without running either button's callback.
 function Kit.CloseDialog()
     if dialog then dialog:Hide() end
+end
+
+local toast
+
+local function buildToast()
+    local window = _G[WINDOW_NAME]
+    toast = CreateFrame("Frame", nil, window)
+    toast:SetFrameLevel(window:GetFrameLevel() + TOAST_LEVEL)
+    toast:SetHeight(TOAST_HEIGHT)
+    toast:SetPoint("BOTTOM", window, "BOTTOM", 0, TOAST_INSET)
+    Kit.Fill(toast, "header")
+    Kit.Edge(toast, "frame")
+    local rule = Kit.Rule(toast, "TOP", "accent")
+    rule:SetHeight(2)
+    rule:SetDrawLayer("BORDER", 1)
+    toast.label = Kit.Text(toast, "body", "text")
+    toast.label:SetPoint("LEFT", toast, "LEFT", TOAST_PAD, 0)
+    toast.undo = Kit.Button(toast, ns.L.UNDO, function()
+        local run = toast.onUndo
+        toast:Hide()
+        run()
+    end, "outline")
+    toast.undo:SetPoint("RIGHT", toast, "RIGHT", -TOAST_GAP, 0)
+    toast:SetScript("OnHide", function(self) self:Hide() end)
+    toast:SetScript("OnUpdate", function(self, elapsed)
+        if self.onUndo and self:IsMouseOver() then
+            self.age = math.min(self.age, TOAST_HOLD)
+            self:SetAlpha(1)
+            return
+        end
+        self.age = self.age + elapsed
+        if self.age >= TOAST_HOLD + TOAST_FADE then
+            self:Hide()
+        elseif self.age > TOAST_HOLD then
+            self:SetAlpha(1 - (self.age - TOAST_HOLD) / TOAST_FADE)
+        end
+    end)
+end
+
+--- Shows a short message in a small box near the bottom centre of the Workbench window, over
+--- the page. It stays for 5.5 seconds and fades out over half a second. A second call replaces
+--- the message and restarts the timer. It hides with the window.
+--- With onUndo the box also shows an "Undo" button, takes clicks, and does not fade while the
+--- mouse is over it; a click on the button hides the box and calls onUndo. Without it the box
+--- takes no clicks.
+--- @param text string
+--- @param onUndo fun()|nil
+function Kit.Toast(text, onUndo)
+    if not toast then buildToast() end
+    toast.label:SetText(text)
+    toast.onUndo = onUndo
+    toast.undo:SetShown(onUndo ~= nil)
+    toast:EnableMouse(onUndo ~= nil)
+    local width = toast.label:GetStringWidth() + TOAST_PAD * 2
+    if onUndo then width = width + toast.undo:GetWidth() + TOAST_GAP end
+    toast:SetWidth(width)
+    toast.age = 0
+    toast:SetAlpha(1)
+    toast:Show()
 end
