@@ -4,6 +4,7 @@ local Theme, Kit = Workbench.Theme, Workbench.Kit
 
 local QUALITIES = { 0, 1, 2, 3, 4 }
 local DELETE_POPUP = "NOTHANKS_WB_DELETE_RULE"
+local UNSAVED_POPUP = "NOTHANKS_WB_UNSAVED_RULE"
 local NEW = "new"
 local PREVIEW_DELAY = 0.25
 local PREVIEW_ROWS = 8
@@ -106,6 +107,24 @@ local function priceFault()
         return editor.price:GetText():match("%S") and ns.L.RULE_PRICE_INVALID
     end
     return copper > ns.CEILING and string.format(ns.L.RULE_PRICE_OVER, ns.Money(ns.CEILING))
+end
+
+local function draftChanged()
+    local stored = state.editing ~= NEW and Storage.Rule(state.editing) or {}
+    local quality = stored.quality or {}
+    for _, grade in ipairs(QUALITIES) do
+        if (draft.quality[grade] or false) ~= (quality[grade] or false) then return true end
+    end
+    local price = editor.price:GetText()
+    local copper = ns.Copper(price)
+    return draft.classID ~= stored.classID
+        or draft.subclassID ~= stored.subclassID
+        or tonumber(editor.level:GetText()) ~= stored.levelMax
+        or copper ~= stored.priceMax
+        or (copper == nil and price:match("%S") ~= nil)
+        or draft.intent ~= (stored.intent or "skip")
+        or draft.scoped ~= (stored.scoped or false)
+        or draft.mode ~= (stored.id and Storage.RuleMode(stored) or "test")
 end
 
 local function previewPool()
@@ -421,6 +440,21 @@ end
 
 local openEditor
 
+local function openTarget(target)
+    local rule = target ~= NEW and Storage.Rule(target) or nil
+    state.selected = rule and rule.id
+    openEditor(rule)
+end
+
+local function requestEditor(target)
+    if not (state.editing and draftChanged()) then return openTarget(target) end
+    state.pending = target
+    local editing = state.editing ~= NEW and Storage.Rule(state.editing)
+    StaticPopup_Show(UNSAVED_POPUP, editing
+        and string.format(ns.L.RULE_UNSAVED_CONFIRM, Storage.RuleLabel(editing))
+        or ns.L.RULE_UNSAVED_NEW)
+end
+
 local function createCard(rule)
     local card = Kit.Card(scroller.canvas, nil, cardWidth)
     card.rule = rule
@@ -468,8 +502,7 @@ local function createCard(rule)
 
     head:SetScript("OnClick", function()
         if state.selected == card.rule.id and state.editing == card.rule.id then return end
-        state.selected = card.rule.id
-        openEditor(card.rule)
+        requestEditor(card.rule.id)
     end)
     head:SetScript("OnEnter", function(self)
         self.glow:Show()
@@ -697,9 +730,13 @@ local function buildEditor()
         StaticPopup_Show(DELETE_POPUP, Storage.RuleLabel(rule))
     end, "danger")
     editor.remove:SetPoint("LEFT", foot, "LEFT", PAD, 0)
-    editor.save = Kit.Button(foot, ns.L.RULE_SAVE, saveRule, "primary")
+    editor.save = Kit.Button(foot, ns.L.RULE_SAVE, function()
+        StaticPopup_Hide(UNSAVED_POPUP)
+        saveRule()
+    end, "primary")
     editor.save:SetPoint("RIGHT", foot, "RIGHT", -PAD, 0)
     local cancel = Kit.Button(foot, ns.L.RULE_CANCEL, function()
+        StaticPopup_Hide(UNSAVED_POPUP)
         state.editing = nil
         refresh()
     end)
@@ -788,6 +825,7 @@ local function build(parent)
         hideOnEscape = 1,
         timeout = 0,
         OnAccept = function()
+            StaticPopup_Hide(UNSAVED_POPUP)
             if state.editing == state.deleting then state.editing = nil end
             if state.selected == state.deleting then state.selected = nil end
             Storage.DeleteRule(state.deleting)
@@ -795,15 +833,29 @@ local function build(parent)
             Workbench.Refresh()
         end,
     }
+    StaticPopupDialogs[UNSAVED_POPUP] = {
+        text = "%s",
+        button1 = ns.L.RULE_UNSAVED_SAVE,
+        button2 = CANCEL,
+        button3 = ns.L.RULE_UNSAVED_DISCARD,
+        whileDead = 1,
+        hideOnEscape = 1,
+        timeout = 0,
+        OnShow = function(dialog)
+            dialog:GetButton1():SetEnabled(editor.save:IsEnabled())
+        end,
+        OnAccept = function()
+            saveRule()
+            openTarget(state.pending)
+        end,
+        OnAlt = function() openTarget(state.pending) end,
+    }
 
     local order = Kit.Text(parent, "body", "secondary")
     order:SetPoint("LEFT", parent, "TOPLEFT", 0, -STRIP / 2)
     order:SetWidth(cardWidth - 120)
     order:SetText(ns.L.RULE_ORDER_HINT)
-    local add = Kit.Button(parent, ns.L.RULE_NEW, function()
-        state.selected = nil
-        openEditor(nil)
-    end, "outline")
+    local add = Kit.Button(parent, ns.L.RULE_NEW, function() requestEditor(NEW) end, "outline")
     add:SetPoint("TOPRIGHT", parent, "TOPLEFT", cardWidth, 0)
 
     scroller = Kit.Scroller(parent)
