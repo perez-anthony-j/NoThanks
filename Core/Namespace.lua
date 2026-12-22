@@ -44,11 +44,11 @@ end
 function ns.ItemInfo(itemID)
     local getter = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     if type(getter) ~= "function" then return nil end
-    local ok, name, link, quality, iLevel, reqLevel, class, subclass, stack, slot, icon, price =
+    local ok, name, link, quality, iLevel, reqLevel, class, subclass, stack, slot, icon, price, _, _, bind =
         pcall(getter, itemID)
     if not ok then return nil end
     return plain(name), plain(link), plain(quality), plain(iLevel), plain(reqLevel), plain(class),
-        plain(subclass), plain(stack), plain(slot), plain(icon), plain(price)
+        plain(subclass), plain(stack), plain(slot), plain(icon), plain(price), plain(bind)
 end
 
 function ns.ItemIcon(itemID)

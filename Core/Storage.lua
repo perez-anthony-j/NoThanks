@@ -12,6 +12,7 @@ local ACCOUNT_DEFAULTS = {
     quickAddBinding = "SHIFT",
     windowScale = 1.0,
     lootWindow = "WEEK",
+    priceSource = "auto",
     profiles = "table",
     minimap = "table",
     rules = "table",

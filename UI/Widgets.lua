@@ -16,6 +16,8 @@ local DROP_ROWS = 10
 local DROP_ROW = 18
 local DROP_GUTTER = 4
 local DROP_THUMB = 12
+local SCROLL_WIDTH = 8
+local SCROLL_THUMB = 18
 
 UI.C = {
     accent = { 0.38, 0.68, 1.00 },
@@ -33,6 +35,7 @@ UI.C = {
     text = { 0.86, 0.89, 0.94 },
     muted = { 0.63, 0.67, 0.74 },
     dim = { 0.44, 0.47, 0.54 },
+    priceNone = { 0.45, 0.45, 0.45 },
     bad = { 0.95, 0.40, 0.40 },
 }
 
@@ -270,13 +273,13 @@ function UI.Dropdown(parent, width, choices, getter, setter)
         caret[index] = piece
     end
 
-    local shield = CreateFrame("Button", nil, button)
+    local shield = CreateFrame("Button", nil, UIParent)
     shield:SetAllPoints(UIParent)
     shield:SetFrameStrata("FULLSCREEN_DIALOG")
     shield:RegisterForClicks("AnyUp")
     shield:Hide()
 
-    local panel = CreateFrame("Frame", nil, button)
+    local panel = CreateFrame("Frame", nil, UIParent)
     panel:SetSize(width, DROP_ROW + 2)
     panel:SetFrameStrata("FULLSCREEN_DIALOG")
     panel:SetFrameLevel(shield:GetFrameLevel() + 10)
@@ -379,6 +382,7 @@ function UI.Dropdown(parent, width, choices, getter, setter)
             if choice.value == current then offset = math.max(0, index - DROP_ROWS) end
         end
         paint()
+        panel:SetScale(button:GetEffectiveScale() / UIParent:GetEffectiveScale())
         panel:ClearAllPoints()
         if button:GetBottom() < panel:GetHeight() then
             panel:SetPoint("BOTTOMLEFT", button, "TOPLEFT", 0, 2)
@@ -421,12 +425,60 @@ function UI.Dropdown(parent, width, choices, getter, setter)
     end
     button:SetScript("OnEnter", function(self) self.hover = true; self.Apply() end)
     UI.Unhover(button, function(self) self.hover = false; self.Apply() end)
+    button:HookScript("OnHide", function(self) close(); self.Apply() end)
     button:SetScript("OnClick", function()
         if panel:IsShown() then close() else openList() end
         button.Apply()
     end)
     button.Apply()
     return button
+end
+
+function UI.ScrollBar(panel, onScroll)
+    local span = panel:GetHeight() - 6
+    local bar = CreateFrame("Frame", nil, panel)
+    bar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -3, -3)
+    bar:SetSize(SCROLL_WIDTH, span)
+    bar:EnableMouse(true)
+    UI.Fill(bar, UI.C.white, 0.05)
+    local thumb = bar:CreateTexture(nil, "OVERLAY")
+    thumb:SetWidth(SCROLL_WIDTH)
+    thumb:SetColorTexture(UI.C.accent[1], UI.C.accent[2], UI.C.accent[3], 0.6)
+    bar:Hide()
+
+    local height, top, grab = 0, 0, 0
+    local function cursorDepth()
+        local _, y = GetCursorPosition()
+        return bar:GetTop() - y / bar:GetEffectiveScale()
+    end
+    local function follow()
+        if not IsMouseButtonDown("LeftButton") then
+            bar:SetScript("OnUpdate", nil)
+            return
+        end
+        onScroll(math.max(0, math.min(1, (cursorDepth() - grab) / (span - height))))
+    end
+    bar:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" then return end
+        grab = cursorDepth() - top
+        if grab < 0 or grab > height then
+            grab = height / 2
+            follow()
+        end
+        bar:SetScript("OnUpdate", follow)
+    end)
+    bar.Paint = function(visible, total, position)
+        if total <= visible then
+            bar:Hide()
+            return
+        end
+        height = math.max(SCROLL_THUMB, math.floor(span * visible / total))
+        top = (span - height) * position / (total - visible)
+        thumb:SetHeight(height)
+        thumb:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -math.floor(top))
+        bar:Show()
+    end
+    return bar
 end
 
 function UI.Tab(parent, height, onClick)
@@ -612,7 +664,7 @@ end
 
 function UI.MoneyShort(copper)
     if type(copper) ~= "number" then return ns.L.PRICE_UNKNOWN, 0.55, 0.55, 0.65 end
-    if copper <= 0 then return ns.L.PRICE_NONE, 0.45, 0.45, 0.45 end
+    if copper <= 0 then return ns.L.PRICE_NONE, UI.C.priceNone[1], UI.C.priceNone[2], UI.C.priceNone[3] end
     return Coins(copper), 0.95, 0.95, 0.95
 end
 
