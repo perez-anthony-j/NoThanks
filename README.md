@@ -1,3 +1,5 @@
+![No Thanks!](.github/banner.png)
+
 # No Thanks!
 
 A loot filter addon for the WoW Forever client. Your rules leave junk on

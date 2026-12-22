@@ -12,10 +12,14 @@ local DIALOG_NAME = "NoThanksWorkbenchDialog"
 local SORT_ROWS = 4
 local SORT_GAP = 5
 local TOAST_HOLD = 5.5
-local TOAST_GAP = 7
+local TOAST_GAP = 8
+local TOAST_WIDTH = 300
+local TOAST_BADGE = 20
+local TOAST_CLOSE = 20
+local TOAST_BAR = 2
 local TOAST_FADE = 0.5
 local TOAST_PAD = 12
-local TOAST_HEIGHT = 38
+local TOAST_HEIGHT = 50
 local TOAST_INSET = 16
 local TOAST_LEVEL = 60
 
@@ -45,6 +49,7 @@ local GLYPHS = {
     up = { { -3, -1.5, 0, 1.5 }, { 0, 1.5, 3, -1.5 } },
     down = { { -3, 1.5, 0, -1.5 }, { 0, -1.5, 3, 1.5 } },
     close = { { -3, -3, 3, 3 }, { -3, 3, 3, -3 } },
+    check = { { -4, 0, -1.5, -3 }, { -1.5, -3, 4, 3 } },
 }
 local GLYPH_THICKNESS = 1.5
 local BUTTON_STYLES = {
@@ -1721,24 +1726,51 @@ local function buildToast()
     local window = _G[WINDOW_NAME]
     toast = CreateFrame("Frame", nil, window)
     toast:SetFrameLevel(window:GetFrameLevel() + TOAST_LEVEL)
-    toast:SetHeight(TOAST_HEIGHT)
+    toast:SetSize(TOAST_WIDTH, TOAST_HEIGHT)
     toast:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -TOAST_INSET, TOAST_INSET)
+    toast:EnableMouse(true)
     Kit.Fill(toast, "tint")
     Kit.Edge(toast, "hairline")
-    local rule = Kit.Rule(toast, "TOP", "accent")
-    rule:SetHeight(2)
-    rule:SetDrawLayer("BORDER", 1)
-    toast.label = Kit.Text(toast, "body", "text")
-    toast.label:SetPoint("LEFT", toast, "LEFT", TOAST_PAD, 0)
+
+    local badge = CreateFrame("Frame", nil, toast)
+    badge:SetSize(TOAST_BADGE, TOAST_BADGE)
+    badge:SetPoint("LEFT", toast, "LEFT", TOAST_PAD, 1)
+    local disc = tinted(badge, "ARTWORK")
+    disc:SetAllPoints(badge)
+    rounded(badge, disc, TOAST_BADGE, "CENTER")
+    Theme.Bind(disc, "accent")
+    ink(glyph(badge, "check", "CENTER", 0, 0), "onAccent")
+
+    local close = Kit.IconButton(toast, "close", function() toast:Hide() end, TOAST_CLOSE)
+    close:SetPoint("RIGHT", toast, "RIGHT", -TOAST_GAP, 1)
     toast.undo = Kit.Button(toast, ns.L.UNDO, function()
         local run = toast.onUndo
         toast:Hide()
         run()
     end, "outline")
-    toast.undo:SetPoint("RIGHT", toast, "RIGHT", -TOAST_GAP, 0)
+    toast.undo:SetPoint("RIGHT", close, "LEFT", -TOAST_GAP, 0)
+
+    toast.title = Kit.Text(toast, "medium", "text")
+    toast.title:SetPoint("BOTTOMLEFT", badge, "RIGHT", TOAST_GAP + 2, 2)
+    toast.title:SetWordWrap(false)
+    toast.detail = Kit.Text(toast, "small", "secondary")
+    toast.detail:SetPoint("TOPLEFT", badge, "RIGHT", TOAST_GAP + 2, -1)
+    toast.detail:SetWordWrap(false)
+
+    local track = toast:CreateTexture(nil, "BORDER")
+    track:SetPoint("BOTTOMLEFT", toast, "BOTTOMLEFT", 1, 1)
+    track:SetPoint("BOTTOMRIGHT", toast, "BOTTOMRIGHT", -1, 1)
+    track:SetHeight(TOAST_BAR)
+    Theme.Bind(track, "track")
+    local bar = toast:CreateTexture(nil, "ARTWORK")
+    bar:SetPoint("BOTTOMLEFT", toast, "BOTTOMLEFT", 1, 1)
+    bar:SetHeight(TOAST_BAR)
+    Theme.Bind(bar, "accent")
+    toast.bar = bar
+
     toast:SetScript("OnHide", function(self) self:Hide() end)
     toast:SetScript("OnUpdate", function(self, elapsed)
-        if self.onUndo and self:IsMouseOver() then
+        if self:IsMouseOver() then
             self.age = math.min(self.age, TOAST_HOLD)
             self:SetAlpha(1)
             return
@@ -1746,29 +1778,36 @@ local function buildToast()
         self.age = self.age + elapsed
         if self.age >= TOAST_HOLD + TOAST_FADE then
             self:Hide()
-        elseif self.age > TOAST_HOLD then
+            return
+        end
+        local left = math.max(0, 1 - self.age / TOAST_HOLD)
+        bar:SetWidth(math.max(0.01, (TOAST_WIDTH - 2) * left))
+        if self.age > TOAST_HOLD then
             self:SetAlpha(1 - (self.age - TOAST_HOLD) / TOAST_FADE)
         end
     end)
 end
 
---- Shows a short message in a small box in the bottom right corner of the Workbench window, over
---- the page. It stays for 5.5 seconds and fades out over half a second. A second call replaces
---- the message and restarts the timer. It hides with the window.
---- With onUndo the box also shows an "Undo" button, takes clicks, and does not fade while the
---- mouse is over it; a click on the button hides the box and calls onUndo. Without it the box
---- takes no clicks.
---- @param text string
---- @param onUndo fun()|nil
-function Kit.Toast(text, onUndo)
+--- Shows a notice in a box in the bottom right corner of the Workbench window, over the page: a
+--- check mark, a title with a line of detail under it, an optional "Undo" button and a close
+--- button. A bar along the bottom runs down over 5.5 seconds, then the box fades out over half
+--- a second. The countdown waits while the mouse is over the box. A second call replaces the
+--- notice and restarts the countdown. It hides with the window.
+--- A click on "Undo" hides the box and calls onUndo.
+--- @param title string
+--- @param detail string
+--- @param onUndo fun()|nil nil leaves out the "Undo" button
+function Kit.Toast(title, detail, onUndo)
     if not toast then buildToast() end
-    toast.label:SetText(text)
     toast.onUndo = onUndo
     toast.undo:SetShown(onUndo ~= nil)
-    toast:EnableMouse(onUndo ~= nil)
-    local width = toast.label:GetStringWidth() + TOAST_PAD * 2
-    if onUndo then width = width + toast.undo:GetWidth() + TOAST_GAP end
-    toast:SetWidth(width)
+    local room = TOAST_WIDTH - TOAST_PAD - TOAST_BADGE - TOAST_GAP * 4 - TOAST_CLOSE - 2
+    if onUndo then room = room - toast.undo:GetWidth() - TOAST_GAP end
+    toast.title:SetWidth(room)
+    toast.detail:SetWidth(room)
+    toast.title:SetText(title)
+    toast.detail:SetText(detail)
+    toast.bar:SetWidth(TOAST_WIDTH - 2)
     toast.age = 0
     toast:SetAlpha(1)
     toast:Show()

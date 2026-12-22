@@ -11,7 +11,7 @@ Workbench.RegisterPage("blacklist", Workbench.Items.Page({
     countLabel = "COL_LEFT",
     actionLabel = "BLACKLIST_REMOVE",
     bulkLabel = "REMOVE_COUNT",
-    doneLabel = "ITEMS_REMOVED",
+    doneLabel = "BLACKLIST_REMOVED",
     quickHint = "REMOVE_QUICK_HINT",
     actionVariant = "outline",
 }))

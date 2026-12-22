@@ -234,7 +234,9 @@ local function act(page, keys)
     Items.ClearSelection()
     ns.Resync()
     Workbench.Refresh()
-    Kit.Toast(Kit.Count(page.spec.doneLabel, #keys), function()
+    local title = Kit.Count("COUNT_ITEMS", #keys)
+    if #keys == 1 then title = ns.ItemInfo(tonumber(keys[1])) or ("item:" .. keys[1]) end
+    Kit.Toast(title, ns.L[page.spec.doneLabel], function()
         for key, record in pairs(before) do
             Storage.RestoreBlacklist(key, record or nil)
         end
@@ -553,7 +555,7 @@ end
 ---   actionLabel    locale key, label of the side panel's button for one item
 ---   bulkLabel      locale key, format with one %d, label of the side panel's button for the
 ---                  ticked items
----   doneLabel      locale key prefix for Kit.Count, the toast shown after the action
+---   doneLabel      locale key of the detail line in the toast shown after the action
 ---   quickHint      locale key, format with one %s for the quick-click name, shown under the
 ---                  side panel's button
 ---   actionVariant  Kit.Button variant of both side panel buttons
@@ -589,7 +591,7 @@ Workbench.RegisterPage("loot", Items.Page({
     countLabel = "COL_LOOTED",
     actionLabel = "BLACKLIST_ADD",
     bulkLabel = "BLACKLIST_COUNT",
-    doneLabel = "ITEMS_ADDED",
+    doneLabel = "BLACKLIST_ADDED",
     quickHint = "SETTING_QUICKADD_HELP",
     actionVariant = "primary",
     history = true,
