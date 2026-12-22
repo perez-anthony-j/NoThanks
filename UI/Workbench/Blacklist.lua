@@ -9,7 +9,7 @@ Workbench.RegisterPage("blacklist", Workbench.Items.Page({
     empty = function() return ns.L.EMPTY_BLACKLIST end,
     act = Storage.Remove,
     countLabel = "COL_LEFT",
-    actionLabel = "REMOVE_SELECTED",
+    actionLabel = "BLACKLIST_REMOVE",
     bulkLabel = "REMOVE_COUNT",
     doneLabel = "ITEMS_REMOVED",
     quickHint = "REMOVE_QUICK_HINT",

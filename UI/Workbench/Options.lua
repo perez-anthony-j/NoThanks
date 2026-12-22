@@ -1,7 +1,7 @@
 local addonName, ns = ...
 local Workbench, Storage = ns.Workbench, ns.Storage
 local Theme, Kit = Workbench.Theme, Workbench.Kit
-local Panel = Workbench.Profiles
+local ProfilePanels = Workbench.Profiles
 
 local MODIFIERS = {
     { value = "SHIFT", label = "SHIFT" },
@@ -25,17 +25,15 @@ local ANNOUNCES = {
     { value = "NONE", label = "Off" },
 }
 local SAMPLE_LINKS = 3
-local SCROLL_GUTTER = 10
 local CARD_GAP = 10
-local CARD_PAD = 11
-local CONTROL = 24
 local CONTROL_GAP = 8
 local DROPDOWN = 160
 local SLIDER = 172
 local SCALE_MIN = 0.8
 local SCALE_MAX = 1.5
 local SCALE_STEP = 0.05
-local CARD_WIDTH = math.floor((Workbench.Metrics.width - SCROLL_GUTTER - Workbench.Metrics.gap) / 2)
+local CARD_WIDTH = math.floor(
+    (Workbench.Metrics.width - Kit.Metrics.gutter - Workbench.Metrics.gap) / 2)
 
 local scroller, review, source, sourceRow, quickRow, profiles, transfer
 local columns = { {}, {} }
@@ -48,7 +46,7 @@ local function section(column, title)
     toggle:SetAllPoints(card.title:GetParent())
     local glow = Kit.Fill(toggle, "hover", nil, "ARTWORK")
     local mark = Kit.Text(toggle, "heading", "accent")
-    mark:SetPoint("RIGHT", toggle, "RIGHT", -CARD_PAD, 0)
+    mark:SetPoint("RIGHT", toggle, "RIGHT", -Kit.Metrics.cardPad, 0)
     local function paint()
         local role = toggle.hover and "white" or "accent"
         glow:SetShown(toggle.hover and true or false)
@@ -56,16 +54,7 @@ local function section(column, title)
         Theme.Bind(mark, role)
         mark:SetText(card.open and "-" or "+")
     end
-    local function leave(self)
-        self.hover = false
-        paint()
-    end
-    toggle:SetScript("OnEnter", function(self)
-        self.hover = true
-        paint()
-    end)
-    toggle:SetScript("OnLeave", leave)
-    toggle:SetScript("OnHide", leave)
+    Kit.Hoverable(toggle, paint)
     toggle:SetScript("OnClick", function()
         card.open = not card.open
         for _, row in ipairs(card.rows) do row:SetShown(card.open) end
@@ -129,7 +118,7 @@ local function buildAnnounce(parent)
         ns.Announce(string.format(ns.L.LEFT_BEHIND, sample))
     end)
     test:SetPoint("LEFT", destination, "RIGHT", CONTROL_GAP, 0)
-    group:SetSize(destination:GetWidth() + CONTROL_GAP + test:GetWidth(), CONTROL)
+    group:SetSize(destination:GetWidth() + CONTROL_GAP + test:GetWidth(), Kit.Metrics.control)
     function group:Refresh()
         destination:Refresh()
         test:SetEnabled(Storage.account.announce ~= "NONE")
@@ -195,19 +184,19 @@ local function build(parent)
                 Workbench.Refresh()
             end,
             nil, ns.L.SETTING_QUICKADD))
-    profiles = add(blacklist, Panel.BuildProfiles(blacklist.body, CARD_WIDTH - 2))
-    transfer = add(blacklist, Panel.BuildTransfer(blacklist.body, CARD_WIDTH - 2))
+    profiles = add(blacklist, ProfilePanels.BuildProfiles(blacklist.body, CARD_WIDTH - 2))
+    transfer = add(blacklist, ProfilePanels.BuildTransfer(blacklist.body, CARD_WIDTH - 2))
 
     local messages = section(columns[2], ns.L.SECTION_NOTIFICATIONS)
     setting(messages, ns.L.SETTING_ANNOUNCE, ns.L.SETTING_ANNOUNCE_HELP,
         buildAnnounce(messages.body))
 
-    review = Panel.BuildReview(parent)
-    parent:SetScript("OnHide", Panel.Abandon)
+    review = ProfilePanels.BuildReview(parent)
+    parent:SetScript("OnHide", ProfilePanels.Abandon)
 end
 
 local function refresh()
-    local reviewing = Panel.Reviewing()
+    local reviewing = ProfilePanels.Reviewing()
     scroller:SetShown(not reviewing)
     review:SetShown(reviewing)
     if reviewing then
@@ -237,4 +226,8 @@ local function refresh()
     scroller:SetContentHeight(span)
 end
 
-Workbench.RegisterPage("options", { build = build, refresh = refresh, leave = Panel.Abandon })
+Workbench.RegisterPage("options", {
+    build = build,
+    refresh = refresh,
+    leave = ProfilePanels.Abandon,
+})

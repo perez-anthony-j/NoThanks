@@ -85,6 +85,20 @@ local SCRIM_ALPHA = 0.8
 local MINUTE_SPAN = 60
 local HOUR_SPAN = 60 * 60
 local DAY_SPAN = 24 * 60 * 60
+local ITEM_DELAY = 0.3
+local TOOLTIP_ROOM = 320
+local TOOLTIP_GAP = 4
+
+--- Sizes of the kit's own widgets, in UI units, for a page that lays its content out against
+--- them: the height of a button, field, dropdown or segmented group; the width of the scroll bar
+--- gutter on the right of a Kit.Scroller and a Kit.Table; the inset of a card's heading and of a
+--- Kit.SettingRow from the card's sides; and the padding on each side of a Kit.Table cell.
+Kit.Metrics = {
+    control = CONTROL,
+    gutter = SCROLL_GUTTER,
+    cardPad = CARD_PAD,
+    cellPad = CELL_PAD,
+}
 
 local fonts = { item = GameFontHighlightSmall, itemLarge = GameFontHighlightLarge }
 local gameFont = GAME_FONT_LOCALES[GetLocale()]
@@ -94,7 +108,12 @@ for style, spec in pairs(FONTS) do
     fonts[style] = font
 end
 
-local function hoverable(frame, paint)
+--- Keeps frame.hover true while the mouse is over a frame and calls paint each time it changes.
+--- The flag also clears when the frame is hidden. This sets the frame's OnEnter, OnLeave and
+--- OnHide scripts, so call it before Kit.Tooltip.
+--- @param frame table frame that receives mouse events
+--- @param paint fun() redraws the widget from frame.hover
+function Kit.Hoverable(frame, paint)
     frame:SetScript("OnEnter", function(self)
         self.hover = true
         paint()
@@ -244,6 +263,71 @@ function Kit.Tooltip(frame, source, anchor)
     frame:HookScript("OnHide", hide)
 end
 
+--- Shows an item's game tooltip beside the Workbench window instead of over it: the tooltip's
+--- top left corner sits 4 to the right of the window's top right corner. When the screen has
+--- less than 320 free to the right of the window and more free to its left, the tooltip goes on
+--- the left, its top right corner against the window's top left corner. The caller may add
+--- lines, then calls GameTooltip:Show(). Hide it while GameTooltip:IsOwned(owner).
+--- @param owner table the hovered frame
+--- @param link string item link, or "item:" and the item's ID
+function Kit.ItemTooltip(owner, link)
+    local window = _G[WINDOW_NAME]
+    local scale = GameTooltip:GetEffectiveScale()
+    local unit = window:GetEffectiveScale() / scale
+    local left = window:GetLeft() * unit
+    local right = UIParent:GetRight() * UIParent:GetEffectiveScale() / scale
+        - window:GetRight() * unit
+    GameTooltip:SetOwner(owner, "ANCHOR_NONE")
+    if right < TOOLTIP_ROOM and left > right then
+        GameTooltip:SetPoint("TOPRIGHT", window, "TOPLEFT", -TOOLTIP_GAP, 0)
+    else
+        GameTooltip:SetPoint("TOPLEFT", window, "TOPRIGHT", TOOLTIP_GAP, 0)
+    end
+    GameTooltip:SetHyperlink(link)
+end
+
+--- Refreshes the window when the game delivers data for an item a page drew without its name.
+--- Each refresh, the page calls watch:Reset() and then watch:Await(itemID) for every item whose
+--- name ns.ItemInfo did not return. When the data for an awaited item arrives, the window
+--- refreshes once, 0.3 seconds later, if the page is visible. An item is awaited once: after its
+--- data has arrived, Await ignores it, so an item the game cannot resolve does not keep the page
+--- refreshing.
+--- @param frame table the page's frame
+--- @return table watch with watch:Reset() and watch:Await(itemID)
+function Kit.ItemWatch(frame)
+    local waiting, retried, queued = {}, {}, false
+    local watch = CreateFrame("Frame")
+    watch:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+    watch:SetScript("OnEvent", function(_, _, itemID)
+        if not waiting[itemID] then return end
+        waiting[itemID] = nil
+        retried[itemID] = true
+        if queued then return end
+        queued = true
+        C_Timer.After(ITEM_DELAY, function()
+            queued = false
+            if frame:IsVisible() then Workbench.Refresh() end
+        end)
+    end)
+    function watch:Reset()
+        wipe(waiting)
+    end
+    function watch:Await(itemID)
+        if not retried[itemID] then waiting[itemID] = true end
+    end
+    return watch
+end
+
+--- Formats a count with the singular or plural form of a phrase.
+--- @param key string catalog key prefix; key .. "_ONE" is the text for 1 and key .. "_MANY" is
+---   the format for any other count
+--- @param count number
+--- @return string text
+function Kit.Count(key, count)
+    if count == 1 then return ns.L[key .. "_ONE"] end
+    return string.format(ns.L[key .. "_MANY"], count)
+end
+
 --- Formats an amount of copper the way the price columns show it.
 --- @param copper number|nil amount; nil means the price is not known
 --- @return string text coins, or the "No sell price" / "No data" label
@@ -314,7 +398,7 @@ function Kit.Button(parent, label, onClick, variant, width)
         if enabled then self:Enable() else self:Disable() end
         paint()
     end
-    hoverable(button, paint)
+    Kit.Hoverable(button, paint)
     button:SetScript("OnClick", onClick)
     button:SetText(label)
     paint()
@@ -344,7 +428,7 @@ function Kit.IconButton(parent, icon, onClick, size)
         if enabled then self:Enable() else self:Disable() end
         paint()
     end
-    hoverable(button, paint)
+    Kit.Hoverable(button, paint)
     button:SetScript("OnClick", onClick)
     paint()
     return button
@@ -417,7 +501,7 @@ function Kit.Check(parent, getter, onClick)
     function button:Refresh()
         mark:SetShown(getter() and true or false)
     end
-    hoverable(button, function() edge:Set(button.hover and "accent" or "hairline") end)
+    Kit.Hoverable(button, function() edge:Set(button.hover and "accent" or "hairline") end)
     button:SetScript("OnClick", onClick)
     button:Refresh()
     return button
@@ -457,7 +541,7 @@ function Kit.Segmented(parent, choices, getter, setter, segmentWidth, tooltip)
         segment:SetPoint("TOPLEFT", group, "TOPLEFT", x, -1)
         x = x + width
         segment.wash = Kit.Fill(segment, "wash")
-        hoverable(segment, paint)
+        Kit.Hoverable(segment, paint)
         segment:SetScript("OnClick", function(self)
             setter(self.value)
             paint()
@@ -588,7 +672,7 @@ function Kit.Dropdown(parent, width, choices, getter, setter)
             self.glow:SetShown(self.hover and true or false)
             Theme.Bind(self.label, self.chosen and "accent" or (self.hover and "white" or "text"))
         end
-        hoverable(row, function() row:Refresh() end)
+        Kit.Hoverable(row, function() row:Refresh() end)
         row:SetScript("OnClick", function(self)
             close()
             setter(self.value)
@@ -665,7 +749,7 @@ function Kit.Dropdown(parent, width, choices, getter, setter)
         if enabled then self:Enable() else self:Disable() end
         self:Refresh()
     end
-    hoverable(button, function() button:Refresh() end)
+    Kit.Hoverable(button, function() button:Refresh() end)
     button:HookScript("OnHide", close)
     button:SetScript("OnClick", function(self)
         if panel:IsShown() then close() else open() end
@@ -706,7 +790,7 @@ local function field(parent, width, placeholder, onChange, reject, search)
     clear:SetSize(CONTROL - 6, CONTROL - 6)
     clear:SetPoint("RIGHT", box, "RIGHT", -3, 0)
     local cross = glyph(clear, "close", "CENTER", 0, 0)
-    hoverable(clear, function() ink(cross, clear.hover and "white" or "muted") end)
+    Kit.Hoverable(clear, function() ink(cross, clear.hover and "white" or "muted") end)
     ink(cross, "muted")
     clear:SetScript("OnClick", function()
         box:SetText("")
@@ -1018,7 +1102,8 @@ end
 --- Creates a table: a header row over virtualised rows, with zebra striping, a wash on the
 --- selected row, wheel scrolling and a scroll bar. Anchor or size the returned frame; it shows
 --- as many rows as fit its height. A row whose data has a `link` shows that item's tooltip on
---- hover. The wash is hidden while two or more rows are ticked.
+--- hover, placed beside the window by Kit.ItemTooltip. The wash is hidden while two or more rows
+--- are ticked.
 ---
 --- config fields:
 ---   columns    list of column definitions, see below (required)
@@ -1144,8 +1229,7 @@ function Kit.Table(parent, config)
         row.hover = true
         row.glow:Show()
         if row.data.link then
-            GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-            GameTooltip:SetHyperlink(row.data.link)
+            Kit.ItemTooltip(row, row.data.link)
             GameTooltip:Show()
         elseif GameTooltip:IsOwned(row) then
             GameTooltip:Hide()

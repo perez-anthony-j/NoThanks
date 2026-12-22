@@ -4,11 +4,8 @@ local Kit = Workbench.Kit
 
 local STATUS_HEIGHT = 24
 local STATUS_GAP = 10
-local REFRESH_DELAY = 0.3
 
-local status, list
-local waiting, retried = {}, {}
-local refreshQueued = false
+local status, list, watch
 
 local function cause(row)
     if row.by == "blacklist" then return ns.L.LOG_BLACKLIST end
@@ -46,25 +43,14 @@ Workbench.RegisterPage("log", {
         list:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -(STATUS_HEIGHT + STATUS_GAP))
         list:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
 
-        parent:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-        parent:SetScript("OnEvent", function(_, _, itemID)
-            if not waiting[itemID] then return end
-            waiting[itemID] = nil
-            retried[itemID] = true
-            if refreshQueued then return end
-            refreshQueued = true
-            C_Timer.After(REFRESH_DELAY, function()
-                refreshQueued = false
-                if parent:IsVisible() then Workbench.Refresh() end
-            end)
-        end)
+        watch = Kit.ItemWatch(parent)
     end,
     refresh = function()
         local rows = {}
-        wipe(waiting)
+        watch:Reset()
         for index, entry in ipairs(Storage.Log()) do
             local name, link, quality = ns.ItemInfo(entry.itemID)
-            if not name and not retried[entry.itemID] then waiting[entry.itemID] = true end
+            if not name then watch:Await(entry.itemID) end
             rows[index] = {
                 itemID = entry.itemID,
                 name = name,
@@ -76,7 +62,7 @@ Workbench.RegisterPage("log", {
                 at = entry.at,
             }
         end
-        status:SetText(string.format(ns.L.LOG_COUNT, #rows))
+        status:SetText(Kit.Count("LOG_COUNT", #rows))
         list:SetRows(rows)
     end,
 })

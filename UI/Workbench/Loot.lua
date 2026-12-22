@@ -6,7 +6,6 @@ local Theme, Kit = Workbench.Theme, Workbench.Kit
 local QUALITIES = { 0, 1, 2, 3, 4 }
 local UNAUCTIONABLE = { [1] = "PRICE_BOP", [4] = "PRICE_QUEST" }
 local SEARCH_DELAY = 0.25
-local INFO_DELAY = 0.3
 local WEEK_SPAN = 7 * 24 * 60 * 60
 local SEPARATOR = " \194\183 "
 local TOOLBAR = 24
@@ -36,7 +35,7 @@ local Items = { search = "", qualities = {} }
 Workbench.Items = Items
 
 local pages = {}
-local searchQueued, infoQueued = false, false
+local searchQueued = false
 
 local function filtering()
     return Items.search ~= "" or next(Items.qualities) ~= nil
@@ -82,13 +81,14 @@ end
 local function collect(page)
     local spec = page.spec
     local search = Items.search:lower()
-    local entries, total, unresolved = {}, 0, false
+    local entries, total = {}, 0
+    page.watch:Reset()
     for key, record in pairs(spec.source()) do
         local itemID = tonumber(key)
         if spec.lists(key, itemID, record) then
             total = total + 1
             local name, link, quality, _, _, class, _, _, _, _, _, bind = ns.ItemInfo(itemID)
-            if not name then unresolved = true end
+            if not name then page.watch:Await(itemID) end
             if matches(key, name, quality, search) then
                 entries[#entries + 1] = {
                     key = key, itemID = itemID, name = name, link = link, quality = quality,
@@ -99,7 +99,7 @@ local function collect(page)
         end
     end
     table.sort(entries, spec.before)
-    page.entries, page.total, page.unresolved = entries, total, unresolved
+    page.entries, page.total = entries, total
 end
 
 local function showDetail(page)
@@ -135,22 +135,29 @@ local function showDetail(page)
     page.hint:SetText(string.format(ns.L[page.spec.quickHint],
         ns.L["QUICKADD_" .. Storage.account.quickAddBinding]))
     if not page.rule then return end
-    local match
-    for _, rule in ipairs(Storage.Rules()) do
-        if Storage.RuleEnabled(rule) and rule.whitelist[entry.key] == nil
-            and Filter.Matches(rule, entry.itemID) then
-            match = match or rule
-            if Storage.RuleMode(rule) == "live" then
-                match = rule
-                break
-            end
-        end
-    end
+    local match = Filter.Deciding(entry.itemID)
     if match then
         page.rule:SetText(string.format(ns.L.ITEM_RULE_MATCH, Storage.RuleLabel(match)))
     else
         page.rule:SetText(ns.L.ITEM_RULE_NONE)
     end
+end
+
+local function pickRow(page, index)
+    local row = page.picks[index]
+    if row then return row end
+    local canvas = page.picked.canvas
+    row = CreateFrame("Frame", nil, canvas)
+    row:SetHeight(PICK_ROW)
+    row:SetPoint("TOPLEFT", canvas, "TOPLEFT", 0, -(index - 1) * PICK_ROW)
+    row:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", 0, -(index - 1) * PICK_ROW)
+    row.icon = Kit.Icon(row, PICK_ICON)
+    row.icon:SetPoint("LEFT", row, "LEFT", 0, 0)
+    row.name = Kit.Text(row, "item")
+    row.name:SetPoint("LEFT", row.icon, "RIGHT", PICK_GAP, 0)
+    row.name:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    page.picks[index] = row
+    return row
 end
 
 local function showPanel(page)
@@ -166,24 +173,11 @@ local function showPanel(page)
     page.none:Hide()
     local ticked = {}
     for _, key in ipairs(keys) do ticked[key] = true end
-    local canvas = page.picked.canvas
     local shown, vendor, auction, label = 0, nil, nil, nil
     for _, entry in ipairs(page.entries) do
         if ticked[entry.key] then
             shown = shown + 1
-            local row = page.picks[shown]
-            if not row then
-                row = CreateFrame("Frame", nil, canvas)
-                row:SetHeight(PICK_ROW)
-                row:SetPoint("TOPLEFT", canvas, "TOPLEFT", 0, -(shown - 1) * PICK_ROW)
-                row:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", 0, -(shown - 1) * PICK_ROW)
-                row.icon = Kit.Icon(row, PICK_ICON)
-                row.icon:SetPoint("LEFT", row, "LEFT", 0, 0)
-                row.name = Kit.Text(row, "item")
-                row.name:SetPoint("LEFT", row.icon, "RIGHT", PICK_GAP, 0)
-                row.name:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-                page.picks[shown] = row
-            end
+            local row = pickRow(page, shown)
             row.icon:SetItem(entry.itemID, entry.quality)
             row.name:SetText(entry.name or ("item:" .. tostring(entry.key)))
             Theme.Quality(row.name, entry.quality)
@@ -224,11 +218,7 @@ end
 local function act(page, keys)
     for _, key in ipairs(keys) do page.spec.act(key) end
     Items.ClearSelection()
-    if #keys == 1 then
-        page.notice:SetText(ns.L[page.spec.doneLabel .. "_ONE"])
-    else
-        page.notice:SetText(string.format(ns.L[page.spec.doneLabel .. "_MANY"], #keys))
-    end
+    page.notice:SetText(Kit.Count(page.spec.doneLabel, #keys))
     ns.Resync()
     Workbench.Refresh()
 end
@@ -412,7 +402,7 @@ local function buildPanel(page, parent)
     page.source.label:SetPoint("RIGHT", page.source, "CENTER", SOURCE_SHIFT, 0)
     page.source.value:SetPoint("LEFT", page.source, "CENTER", SOURCE_SHIFT, 0)
 
-    page.action = Kit.Button(detail, (ns.L[spec.actionLabel]:gsub("%s*%(%%d%)", "")),
+    page.action = Kit.Button(detail, ns.L[spec.actionLabel],
         function() act(page, { page.list:Selected() }) end, spec.actionVariant, inner)
     page.action:SetHeight(PANEL_BUTTON)
     page.hint = Kit.Text(detail, "body", "secondary")
@@ -466,7 +456,7 @@ end
 local function build(page, parent)
     local metrics = Workbench.Metrics
     local width = metrics.width - metrics.side - metrics.gap
-    page.frame = parent
+    page.watch = Kit.ItemWatch(parent)
     pages[#pages + 1] = page
     buildToolbar(page, parent, width)
     buildList(page, parent, width)
@@ -492,36 +482,46 @@ local function refresh(page)
     if filtering() then
         page.status:SetText(string.format(ns.L.STATUS_FILTERED, #page.entries, page.total))
     else
-        page.status:SetText(string.format(ns.L.STATUS_ALL, page.total))
+        page.status:SetText(Kit.Count("COUNT_ITEMS", page.total))
     end
     if page.clearHistory then page.clearHistory:SetShown(next(Storage.History()) ~= nil) end
     showPanel(page)
 end
 
+--- Makes an items page: the search and quality toolbar, the item table, the footer and the side
+--- panel that the Loot and Blacklist tabs share. The search text and quality filter are common
+--- to every items page.
+---
+--- spec fields:
+---   source         fun(): table the saved records to list, keyed by item key
+---   lists          fun(key, itemID, record): boolean predicate, whether the record is on this
+---                  page
+---   count          fun(record): number the value of the count column
+---   before         fun(a, b): boolean comparator for table.sort over the listed entries; an
+---                  entry has key, itemID, name, link, quality, class, seen and count
+---   empty          fun(): string text shown when the page has no records
+---   act            fun(key) the page's action on one item
+---   countLabel     locale key, heading of the count column and label of the count in the side
+---                  panel
+---   actionLabel    locale key, label of the side panel's button for one item
+---   bulkLabel      locale key, format with one %d, label of the side panel's button for the
+---                  ticked items
+---   doneLabel      locale key prefix for Kit.Count, the notice shown after the action
+---   quickHint      locale key, format with one %s for the quick-click name, shown under the
+---                  side panel's button
+---   actionVariant  Kit.Button variant of both side panel buttons
+---   history        true adds the period filter, the Clear history button and the side panel's
+---                  line naming the rule that matches the item
+--- @param spec table
+--- @return table page for Workbench.RegisterPage
 function Items.Page(spec)
-    local page = { spec = spec, entries = {}, total = 0, unresolved = false }
+    local page = { spec = spec, entries = {}, total = 0 }
     return {
         build = function(parent) build(page, parent) end,
         refresh = function() refresh(page) end,
         leave = Items.ClearSelection,
     }
 end
-
-local watcher = CreateFrame("Frame")
-watcher:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-watcher:SetScript("OnEvent", function()
-    if infoQueued then return end
-    for _, page in ipairs(pages) do
-        if page.unresolved and page.frame:IsVisible() then
-            infoQueued = true
-            C_Timer.After(INFO_DELAY, function()
-                infoQueued = false
-                if page.frame:IsVisible() then Workbench.Refresh() end
-            end)
-            return
-        end
-    end
-end)
 
 Workbench.RegisterPage("loot", Items.Page({
     source = Storage.History,
@@ -540,7 +540,7 @@ Workbench.RegisterPage("loot", Items.Page({
     end,
     act = Storage.Add,
     countLabel = "COL_LOOTED",
-    actionLabel = "BLACKLIST_SELECTED",
+    actionLabel = "BLACKLIST_ADD",
     bulkLabel = "BLACKLIST_COUNT",
     doneLabel = "ITEMS_ADDED",
     quickHint = "SETTING_QUICKADD_HELP",

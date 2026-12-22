@@ -129,6 +129,19 @@ function Filter.Verdict(itemID, slot, replay)
     return "skip", "blacklist"
 end
 
+function Filter.Deciding(itemID)
+    local key = Storage.Key(itemID)
+    local first
+    for _, rule in ipairs(Storage.Rules()) do
+        if Storage.RuleEnabled(rule) and rule.whitelist[key] == nil
+            and Filter.Matches(rule, itemID) then
+            if Storage.RuleMode(rule) == "live" then return rule end
+            first = first or rule
+        end
+    end
+    return first
+end
+
 local function shadower(rule)
     for _, candidate in ipairs(Storage.Rules()) do
         if candidate.id == rule.id then return nil end

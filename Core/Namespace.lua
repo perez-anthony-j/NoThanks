@@ -41,14 +41,21 @@ function ns.Resync()
     ns.Wrapper.Sync()
 end
 
+local ITEM_FIELDS = 12
+local itemCache = {}
+
 function ns.ItemInfo(itemID)
+    local known = itemCache[itemID]
+    if known then return unpack(known, 1, ITEM_FIELDS) end
     local getter = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     if type(getter) ~= "function" then return nil end
     local ok, name, link, quality, iLevel, reqLevel, class, subclass, stack, slot, icon, price, _, _, bind =
         pcall(getter, itemID)
     if not ok then return nil end
-    return plain(name), plain(link), plain(quality), plain(iLevel), plain(reqLevel), plain(class),
-        plain(subclass), plain(stack), plain(slot), plain(icon), plain(price), plain(bind)
+    local info = { plain(name), plain(link), plain(quality), plain(iLevel), plain(reqLevel), plain(class),
+        plain(subclass), plain(stack), plain(slot), plain(icon), plain(price), plain(bind) }
+    if info[1] then itemCache[itemID] = info end
+    return unpack(info, 1, ITEM_FIELDS)
 end
 
 function ns.ItemIcon(itemID)

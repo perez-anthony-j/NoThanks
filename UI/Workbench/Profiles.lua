@@ -2,11 +2,13 @@ local addonName, ns = ...
 local Workbench, Storage, Profiles = ns.Workbench, ns.Storage, ns.Profiles
 local Theme, Kit = Workbench.Theme, Workbench.Kit
 
-local PAD = 11
+local PAD = Kit.Metrics.cardPad
+local CONTROL = Kit.Metrics.control
+local SCROLL_GUTTER = Kit.Metrics.gutter
+local CELL_PAD = Kit.Metrics.cellPad
 local GAP = 8
 local BLOCK_TOP = 8
 local BLOCK_BOTTOM = 10
-local CONTROL = 24
 local LIST_ROW = 26
 local ACTION_HEIGHT = 22
 local AREA_HEIGHT = 58
@@ -16,12 +18,10 @@ local REVIEW_ROW = 34
 local REVIEW_STATUS = 270
 local REVIEW_INCLUDE = 64
 local REVIEW_IMPORT = 100
-local SCROLL_GUTTER = 10
-local CELL_PAD = 10
 local TITLE_WIDTH = 300
 
-local Panel = {}
-Workbench.Profiles = Panel
+local ProfilePanels = {}
+Workbench.Profiles = ProfilePanels
 
 local review, reviewList
 
@@ -31,15 +31,16 @@ end
 
 local function importSummary(kind, added, rules, replaced)
     local parts = {}
+    local items, fresh = Kit.Count("COUNT_ITEMS", added), Kit.Count("COUNT_RULES", rules)
     if added > 0 and rules > 0 then
-        parts[1] = string.format(ns.L[kind .. "_BOTH"], added, rules)
+        parts[1] = string.format(ns.L[kind .. "_ADD_BOTH"], items, fresh)
     elseif added > 0 then
-        parts[1] = string.format(ns.L[kind .. "_ITEMS"], added)
+        parts[1] = string.format(ns.L[kind .. "_ADD_ITEMS"], items)
     elseif rules > 0 then
-        parts[1] = string.format(ns.L[kind .. "_RULES"], rules)
+        parts[1] = string.format(ns.L[kind .. "_ADD_RULES"], fresh)
     end
     if replaced > 0 then
-        parts[#parts + 1] = string.format(ns.L[kind .. "_REPLACED"], replaced)
+        parts[#parts + 1] = Kit.Count(kind .. "_REPLACED", replaced)
     end
     return table.concat(parts, " ")
 end
@@ -59,7 +60,7 @@ local function reviewParts(plan)
         parts[1] = {
             source = plan.blacklist,
             label = ns.L.TAB_BLACKLIST,
-            status = string.format(ns.L.IMPORT_STATUS_LISTED, present),
+            status = Kit.Count("IMPORT_STATUS_LISTED", present),
             selectable = false,
         }
     end
@@ -90,15 +91,15 @@ local function blockText(block, style, role, text)
     return line
 end
 
-function Panel.Reviewing()
+function ProfilePanels.Reviewing()
     return review ~= nil
 end
 
-function Panel.Abandon()
+function ProfilePanels.Abandon()
     review = nil
 end
 
-function Panel.BuildProfiles(parent, width)
+function ProfilePanels.BuildProfiles(parent, width)
     local block = CreateFrame("Frame", nil, parent)
     block:SetWidth(width)
     local inner = width - PAD * 2
@@ -148,7 +149,7 @@ function Panel.BuildProfiles(parent, width)
                 row.delete:SetHeight(ACTION_HEIGHT)
                 row.delete:SetPoint("RIGHT", row, "RIGHT", 0, 0)
                 row.apply = Kit.Button(row, ns.L.PROFILE_APPLY, function()
-                    ns.Print(string.format(ns.L.PROFILE_APPLIED, Profiles.Apply(row.name)))
+                    ns.Print(Kit.Count("ITEMS_ADDED", Profiles.Apply(row.name)))
                     ns.Resync()
                     Workbench.Refresh()
                 end)
@@ -174,7 +175,7 @@ function Panel.BuildProfiles(parent, width)
     return block
 end
 
-function Panel.BuildTransfer(parent, width)
+function ProfilePanels.BuildTransfer(parent, width)
     local block = CreateFrame("Frame", nil, parent)
     block:SetWidth(width)
     local inner = width - PAD * 2
@@ -240,7 +241,7 @@ function Panel.BuildTransfer(parent, width)
     return block
 end
 
-function Panel.BuildReview(parent)
+function ProfilePanels.BuildReview(parent)
     local page = CreateFrame("Frame", nil, parent)
     page:SetAllPoints(parent)
     page:Hide()

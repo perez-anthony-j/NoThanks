@@ -8,7 +8,7 @@
 ## SavedVariablesPerCharacter: NoThanksCharDB
 ## OptionalDeps: Auctionator, AuctionMaster, Auc-Advanced, TradeSkillMaster
 ## X-Curse-Project-ID: 1813293
-## X-License: GPL-3.0-or-later
+## X-License: GPL-3.0-or-later AND OFL-1.1
 
 Libs/LibStub/LibStub.lua
 Libs/CallbackHandler-1.0/CallbackHandler-1.0.lua

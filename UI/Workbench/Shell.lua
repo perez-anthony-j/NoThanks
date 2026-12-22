@@ -87,13 +87,7 @@ local function createTab(header, key)
         self:SetWidth(width)
         paint()
     end
-    local function leave(self)
-        self.hover = false
-        paint()
-    end
-    tab:SetScript("OnEnter", function(self) self.hover = true; paint() end)
-    tab:SetScript("OnLeave", leave)
-    tab:SetScript("OnHide", leave)
+    Kit.Hoverable(tab, paint)
     tab:SetScript("OnClick", function()
         leavePage()
         showPage(key)

@@ -14,7 +14,6 @@ local OBSOLETE = "OBSOLETE"
 local PRICE_REJECT = "[^%d%.gscGSC ]"
 local STRIP = 24
 local STRIP_GAP = 6
-local BAR_GUTTER = 10
 local CARD_GAP = 6
 local HEAD = 38
 local HEAD_PAD = 11
@@ -25,7 +24,6 @@ local WARN_WIDTH = 8
 local EMPTY_HEIGHT = 20
 local PAD = 13
 local CAPTION = 15
-local CONTROL = 24
 local FIELD_GAP = 10
 local SWATCH = 24
 local SWATCH_GAP = 5
@@ -115,14 +113,16 @@ local function draftChanged()
     end
     local price = editor.price:GetText()
     local copper = ns.Copper(price)
+    local unparsed = copper == nil and price:match("%S") ~= nil
+    local storedMode = stored.id and Storage.RuleMode(stored) or "test"
     return draft.classID ~= stored.classID
         or draft.subclassID ~= stored.subclassID
         or tonumber(editor.level:GetText()) ~= stored.levelMax
         or copper ~= stored.priceMax
-        or (copper == nil and price:match("%S") ~= nil)
+        or unparsed
         or draft.intent ~= (stored.intent or "skip")
         or draft.scoped ~= (stored.scoped or false)
-        or draft.mode ~= (stored.id and Storage.RuleMode(stored) or "test")
+        or draft.mode ~= storedMode
 end
 
 local function previewPool()
@@ -196,6 +196,7 @@ local function syncPreview()
         for _, itemID in ipairs(pool) do
             if Filter.Matches(rule, itemID) then
                 local name, _, quality = ns.ItemInfo(itemID)
+                if not name then state.watch:Await(itemID) end
                 matched[#matched + 1] = { itemID = itemID, name = name, quality = quality }
             end
         end
@@ -207,9 +208,11 @@ local function syncPreview()
     if not criteria then
         count:SetText(ns.L.RULE_PREVIEW_NONE)
     elseif #matched == 0 then
-        count:SetText(string.format(ns.L.RULE_PREVIEW_EMPTY, #pool))
+        count:SetText(#pool == 1 and ns.L.RULE_PREVIEW_EMPTY_ONE
+            or string.format(ns.L.RULE_PREVIEW_EMPTY, #pool))
     else
-        count:SetText(string.format(ns.L.RULE_PREVIEW_COUNT, #matched, #pool))
+        count:SetText(#pool == 1 and ns.L.RULE_PREVIEW_COUNT_ONE
+            or string.format(ns.L.RULE_PREVIEW_COUNT, #matched, #pool))
     end
     Theme.Bind(count, "secondary")
 end
@@ -220,6 +223,7 @@ local function syncWhitelist()
         for key in pairs(Storage.Rule(state.editing).whitelist) do
             local itemID = tonumber(key)
             local name, _, quality = ns.ItemInfo(itemID)
+            if not name then state.watch:Await(itemID) end
             entries[#entries + 1] = { key = key, itemID = itemID, name = name, quality = quality }
         end
         table.sort(entries, function(a, b) return (a.name or a.key) < (b.name or b.key) end)
@@ -363,8 +367,7 @@ local function matchRow(index)
     row:SetScript("OnEnter", function(self)
         self.glow:Show()
         local rule = selectedRule()
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetHyperlink(self.link)
+        Kit.ItemTooltip(self, self.link)
         local claims = otherClaims(rule, self.itemID)
         if claims then
             local r, g, b = Theme.Color("secondary")
@@ -402,6 +405,7 @@ local function paintSide()
     for index, entry in ipairs(entries) do
         local row = matchRow(index)
         local name, link, quality = ns.ItemInfo(entry.itemID)
+        if not name then state.watch:Await(entry.itemID) end
         local text, role = actionText(rule, entry)
         row.itemID = entry.itemID
         row.link = ns.ItemLink(entry.itemID, link)
@@ -424,6 +428,8 @@ local function paintSide()
     side.exempt:SetShown(#entries > 0)
     if total == 0 then
         side.count:SetText(ns.L.RULE_LOG_EMPTY)
+    elseif total == 1 then
+        side.count:SetText(ns.L.RULE_LOG_COUNT_ONE)
     else
         side.count:SetText(string.format(ns.L.RULE_LOG_COUNT, #entries, total))
     end
@@ -567,6 +573,7 @@ local function paintCard(card, index, rule, total)
 end
 
 function refresh()
+    state.watch:Reset()
     local rules = Storage.Rules()
     state.conflicts = Filter.Conflicts()
     local host = state.editing == NEW and newCard or nil
@@ -583,7 +590,7 @@ function refresh()
     local listed = 0
     for _ in pairs(Storage.Blacklist()) do listed = listed + 1 end
     blacklistCard.number:SetText(#rules + 1)
-    blacklistCard.count:SetText(string.format(ns.L.STATUS_ALL, listed))
+    blacklistCard.count:SetText(Kit.Count("COUNT_ITEMS", listed))
     editor.frame:SetShown(host ~= nil and not state.collapsed)
     if host then
         editor.frame:SetParent(host)
@@ -600,21 +607,22 @@ function refresh()
 end
 
 function openEditor(rule)
-    state.editing = rule and rule.id or NEW
+    local source = rule or {}
+    state.editing = source.id or NEW
     state.collapsed = false
     wipe(draft.quality)
-    if rule and rule.quality then
-        for quality in pairs(rule.quality) do draft.quality[quality] = true end
+    if source.quality then
+        for quality in pairs(source.quality) do draft.quality[quality] = true end
     end
-    draft.intent = (rule and rule.intent) or "skip"
-    draft.mode = (rule and Storage.RuleMode(rule)) or "test"
-    draft.scoped = (rule and rule.scoped) or false
-    draft.classID = rule and rule.classID
-    draft.subclassID = rule and rule.subclassID
-    draft.equipLoc = rule and rule.equipLoc
-    editor.level:SetText((rule and rule.levelMax) and tostring(rule.levelMax) or "")
+    draft.intent = source.intent or "skip"
+    draft.mode = rule and Storage.RuleMode(rule) or "test"
+    draft.scoped = source.scoped or false
+    draft.classID = source.classID
+    draft.subclassID = source.subclassID
+    draft.equipLoc = source.equipLoc
+    editor.level:SetText(source.levelMax and tostring(source.levelMax) or "")
     editor.level:ClearFocus()
-    editor.price:SetText((rule and rule.priceMax) and ns.MoneyExact(rule.priceMax) or "")
+    editor.price:SetText(source.priceMax and ns.MoneyExact(source.priceMax) or "")
     editor.price:ClearFocus()
     editor.remove:SetShown(rule ~= nil)
     refresh()
@@ -655,7 +663,7 @@ local function buildEditor()
 
     local function field(caption, control, column, line)
         local x = PAD + (column - 1) * (columnWidth + PAD)
-        local y = PAD + (line - 1) * (CAPTION + CONTROL + FIELD_GAP)
+        local y = PAD + (line - 1) * (CAPTION + Kit.Metrics.control + FIELD_GAP)
         local text = Kit.Text(frame, "small", "secondary")
         text:SetPoint("TOPLEFT", frame, "TOPLEFT", x, -y)
         text:SetWidth(columnWidth)
@@ -665,7 +673,7 @@ local function buildEditor()
     local segment = math.floor((columnWidth - 2) / 2)
 
     local qualityRow = CreateFrame("Frame", nil, frame)
-    qualityRow:SetSize(columnWidth, CONTROL)
+    qualityRow:SetSize(columnWidth, Kit.Metrics.control)
     editor.swatches = {}
     for index, quality in ipairs(QUALITIES) do
         local swatch = Kit.Swatch(qualityRow, quality, SWATCH,
@@ -724,7 +732,7 @@ local function buildEditor()
         PRICE_REJECT)
     editor.price:SetMaxLetters(20)
     field(ns.L.RULE_PRICE, editor.price, 2, 4)
-    editor.gridBottom = PAD + 4 * (CAPTION + CONTROL + FIELD_GAP)
+    editor.gridBottom = PAD + 4 * (CAPTION + Kit.Metrics.control + FIELD_GAP)
 
     editor.previewCount = Kit.Text(frame, "body", "secondary")
     editor.previewCount:SetSize(cardWidth - 2 - PAD * 2, LINE)
@@ -807,7 +815,7 @@ local function buildSide(parent)
 
     local divider = body:CreateTexture(nil, "BORDER")
     divider:SetSize(width, 1)
-    divider:SetPoint("TOPLEFT", side.label, "BOTTOMLEFT", 0, -(8 + CONTROL + 10))
+    divider:SetPoint("TOPLEFT", side.label, "BOTTOMLEFT", 0, -(8 + Kit.Metrics.control + 10))
     Theme.Bind(divider, "hairline")
     local title = Kit.Text(body, "title", "text")
     title:SetPoint("TOPLEFT", divider, "BOTTOMLEFT", 0, -10)
@@ -835,6 +843,7 @@ end
 
 local function build(parent)
     local metrics = Workbench.Metrics
+    state.watch = Kit.ItemWatch(parent)
     cardWidth = metrics.width - metrics.gap - metrics.side - 2
     columnWidth = math.floor((cardWidth - 2 - PAD * 3) / 2)
 
@@ -847,7 +856,7 @@ local function build(parent)
 
     scroller = Kit.Scroller(parent)
     scroller:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -(STRIP + STRIP_GAP))
-    scroller:SetSize(cardWidth + BAR_GUTTER, metrics.height - STRIP - STRIP_GAP)
+    scroller:SetSize(cardWidth + Kit.Metrics.gutter, metrics.height - STRIP - STRIP_GAP)
 
     newCard = Kit.Card(scroller.canvas, nil, cardWidth)
     newCard.edge:Set("accent")
