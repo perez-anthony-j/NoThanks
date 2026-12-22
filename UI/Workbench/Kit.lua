@@ -1373,7 +1373,8 @@ function Kit.Card(parent, title, width)
 end
 
 --- Creates the row every setting uses: the label, with optional help text under it, on the
---- left and one control on the right. The row is at least 38 high and grows with its help text.
+--- left and one control on the right. The label wraps when the control leaves it too little
+--- room. The row is at least 38 high and grows with its label and help text.
 --- Parent it to card.body and pass it to card:Add.
 --- @param parent table
 --- @param width number the row's width: the card's width minus 2 for its border
@@ -1396,6 +1397,7 @@ function Kit.SettingRow(parent, width, label, help, control)
     row.control = control
     row.label = Kit.Text(row, "body", "text")
     row.label:SetWidth(textWidth)
+    row.label:SetWordWrap(true)
     row.label:SetText(label)
     row.help = Kit.Text(row, "small", "secondary")
     row.help:SetWidth(textWidth)

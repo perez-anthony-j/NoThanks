@@ -39,6 +39,7 @@ local frame, body
 local current = "loot"
 
 local function showPage(key)
+    if pages[current].leave then pages[current].leave() end
     current = key
     local page = pages[key]
     if not page.frame then
@@ -166,10 +167,12 @@ end
 
 --- Registers a page. A page file calls this once when it loads.
 --- @param key string "loot", "blacklist", "rules", "log" or "options"
---- @param page table { build = fun(parent), refresh = fun() }. build runs once, the first time
----   the page is shown; parent fills the area under the header inside its padding, see
----   Workbench.Metrics for its size. refresh runs after build, and then on every
----   Workbench.Refresh while the page is the visible one.
+--- @param page table { build = fun(parent), refresh = fun(), leave = fun()|nil }. build runs
+---   once, the first time the page is shown; parent fills the area under the header inside its
+---   padding, see Workbench.Metrics for its size. refresh runs after build, and then on every
+---   Workbench.Refresh while the page is the visible one. leave runs on the current page each
+---   time a tab is chosen or the window opens, including when the same page is chosen again; it
+---   can run before build.
 function Workbench.RegisterPage(key, page)
     pages[key] = page
 end

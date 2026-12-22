@@ -98,6 +98,7 @@ local catalog = {
     PROFILE_DELETE = { "Delete" },
     PROFILE_APPLIED = { "Added %d items to the blacklist." },
     PROFILE_NONE = { "No profiles yet." },
+    SETTING_TRANSFER = { "Export and import" },
     SETTING_TRANSFER_HELP = { "An export string carries this character's blacklist and the rules you can see. Import one and you review it first, then choose what to bring in. New rules go to the end of your list, in Test. Rules you already have are not added again." },
     EXPORT = { "Export" },
     IMPORT = { "Import" },
