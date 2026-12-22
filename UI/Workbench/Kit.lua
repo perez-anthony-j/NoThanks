@@ -16,7 +16,7 @@ local TOAST_GAP = 7
 local TOAST_FADE = 0.5
 local TOAST_PAD = 12
 local TOAST_HEIGHT = 38
-local TOAST_INSET = 44
+local TOAST_INSET = 16
 local TOAST_LEVEL = 60
 
 local FONTS = {
@@ -170,7 +170,7 @@ local function dim(frame)
     frame:SetAlpha(frame:IsEnabled() and 1 or DISABLED_ALPHA)
 end
 
---- Creates a font string in one of the Workbench fonts, left-aligned, on one line, coloured by role.
+--- Creates a font string in one of the Workbench fonts, left-aligned, on one line, colored by role.
 --- Styles: body (Barlow 11), small (Barlow 10), medium (Barlow Medium 11), strong (Barlow Medium
 --- 12), label (Barlow Condensed SemiBold 11), heading (14), title (18), button (Barlow Condensed
 --- Bold 13), wordmark (19), item and itemLarge (the game font).
@@ -179,10 +179,10 @@ end
 --- standard font at the same size.
 --- Condensed styles are meant for upper-case text; pass the text already upper-cased.
 --- Give the string a width, or two horizontal anchors, when it sits beside another widget. Call
---- SetWordWrap(true) on it for a paragraph. Recolour it with Theme.Bind or Theme.Quality.
+--- SetWordWrap(true) on it for a paragraph. Recolor it with Theme.Bind or Theme.Quality.
 --- @param parent table frame that owns the string
 --- @param style string|nil font style, default "body"
---- @param role string|nil colour role, default "text"
+--- @param role string|nil color role, default "text"
 --- @return table fontString
 function Kit.Text(parent, style, role)
     local text = parent:CreateFontString(nil, "OVERLAY")
@@ -193,9 +193,9 @@ function Kit.Text(parent, style, role)
     return text
 end
 
---- Covers a frame with a flat colour.
+--- Covers a frame with a flat color.
 --- @param frame table frame to cover
---- @param role string colour role
+--- @param role string color role
 --- @param alpha number|nil overrides the role's own alpha
 --- @param layer string|nil draw layer, default "BACKGROUND"
 --- @return table texture
@@ -208,7 +208,7 @@ end
 
 --- Draws a border inside a frame's edges.
 --- @param frame table frame to outline
---- @param role string|nil colour role, default "hairline"
+--- @param role string|nil color role, default "hairline"
 --- @param alpha number|nil overrides the role's own alpha
 --- @param thickness number|nil default 1
 --- @return table edge with edge:Set(role, alpha) and edge:SetQuality(quality)
@@ -236,7 +236,7 @@ end
 --- Draws a horizontal line along the top or bottom of a frame.
 --- @param frame table frame to draw on
 --- @param side string "TOP" or "BOTTOM"
---- @param role string|nil colour role, default "hairline"
+--- @param role string|nil color role, default "hairline"
 --- @param alpha number|nil overrides the role's own alpha
 --- @return table texture
 function Kit.Rule(frame, side, role, alpha)
@@ -1030,7 +1030,7 @@ function Kit.Slider(parent, width, min, max, step, getter, setter)
     return row
 end
 
---- Creates a quality filter square in the game's colour for that quality, with the quality's
+--- Creates a quality filter square in the game's color for that quality, with the quality's
 --- name as its tooltip. Sizes of 20 and above get the heavier border of the rule editor.
 --- @param parent table
 --- @param quality number item quality
@@ -1058,7 +1058,7 @@ function Kit.Swatch(parent, quality, size, getter, onClick)
     return button
 end
 
---- Creates a square item icon with a border in the item's quality colour.
+--- Creates a square item icon with a border in the item's quality color.
 --- @param parent table
 --- @param size number side length: 18 in a table row, 38 in a side panel, 16 in a short list
 --- @return table frame with frame:SetItem(itemID, quality); a nil itemID shows a question mark
@@ -1158,7 +1158,7 @@ local function sortArrow(parent)
     return arrow
 end
 
---- Creates a table: a header row over virtualised rows, with zebra striping, a wash on the
+--- Creates a table: a header row over virtualized rows, with zebra striping, a wash on the
 --- selected row, wheel scrolling and a scroll bar. Anchor or size the returned frame; it shows
 --- as many rows as fit its height. A row whose data has a `link` shows that item's tooltip on
 --- hover, placed beside the window by Kit.ItemTooltip. The wash is hidden while two or more rows
@@ -1178,13 +1178,13 @@ end
 ---   label    header text, shown upper-case
 ---   width    fraction of the table's width; the fractions should add up to 1
 ---   align    "LEFT" (default) or "RIGHT"
----   kind     "item": icon with quality border and the name in its quality colour, read from
+---   kind     "item": icon with quality border and the name in its quality color, read from
 ---            data.itemID, data.name and data.quality.
 ---            "money": value(data) returns copper (or nil for unknown), shown through Kit.Money,
 ---            or a string such as the "BoP" label, shown muted.
----            "text" (default): value(data) returns the text and optionally a colour role.
+---            "text" (default): value(data) returns the text and optionally a color role.
 ---   value    fun(data): any, see kind
----   role     colour role for a "text" cell when value returns none, default "text"
+---   role     color role for a "text" cell when value returns none, default "text"
 ---   style    font style for a "text" cell, see Kit.Text, default "body"
 ---   tooltip  Kit.Tooltip source for the header cell
 ---   sortable true makes the header clickable; it brightens under the mouse
@@ -1666,7 +1666,7 @@ local function buildDialog()
     dialog.other = Kit.Button(panel, "", choose("onDismiss"))
 end
 
---- Shows the Workbench's confirmation dialog: a panel centred over the window with a heading, a
+--- Shows the Workbench's confirmation dialog: a panel centered over the window with a heading, a
 --- wrapping body line and two buttons, the main one on the right. The rest of the window is
 --- dimmed and takes no clicks or wheel input until the dialog closes. There is one dialog; it
 --- can only be shown while the window is.
@@ -1722,9 +1722,9 @@ local function buildToast()
     toast = CreateFrame("Frame", nil, window)
     toast:SetFrameLevel(window:GetFrameLevel() + TOAST_LEVEL)
     toast:SetHeight(TOAST_HEIGHT)
-    toast:SetPoint("BOTTOM", window, "BOTTOM", 0, TOAST_INSET)
-    Kit.Fill(toast, "header")
-    Kit.Edge(toast, "frame")
+    toast:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -TOAST_INSET, TOAST_INSET)
+    Kit.Fill(toast, "tint")
+    Kit.Edge(toast, "hairline")
     local rule = Kit.Rule(toast, "TOP", "accent")
     rule:SetHeight(2)
     rule:SetDrawLayer("BORDER", 1)
@@ -1752,7 +1752,7 @@ local function buildToast()
     end)
 end
 
---- Shows a short message in a small box near the bottom centre of the Workbench window, over
+--- Shows a short message in a small box in the bottom right corner of the Workbench window, over
 --- the page. It stays for 5.5 seconds and fades out over half a second. A second call replaces
 --- the message and restarts the timer. It hides with the window.
 --- With onUndo the box also shows an "Undo" button, takes clicks, and does not fade while the

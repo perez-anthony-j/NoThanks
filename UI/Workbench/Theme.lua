@@ -82,7 +82,7 @@ local function paint(region, role, alpha)
 end
 
 --- Returns the active palette.
---- A palette maps a role name to a colour array { r, g, b, a } and carries its theme key in `key`.
+--- A palette maps a role name to a color array { r, g, b, a } and carries its theme key in `key`.
 --- Themed roles: ground (window), header (header band, input wells, card headings), panel (cards,
 --- tables), accent, onAccent (text on an accent fill), tint (header gradient end), wash (accent at
 --- 16%, selected row and pressed segment).
@@ -99,7 +99,7 @@ function Theme.Get()
     return Theme.Palette().key
 end
 
---- Returns one colour of the active palette.
+--- Returns one color of the active palette.
 --- @param role string role name, see Theme.Palette
 --- @return number r, number g, number b, number a
 function Theme.Color(role)
@@ -107,9 +107,9 @@ function Theme.Color(role)
     return color[1], color[2], color[3], color[4]
 end
 
---- Colours a region by role now and again whenever the theme changes.
+--- Colors a region by role now and again whenever the theme changes.
 --- Works on a Texture, Line, FontString or EditBox. Call it again on the same region to change
---- its role; the latest call wins. This is how every Workbench colour is applied.
+--- its role; the latest call wins. This is how every Workbench color is applied.
 --- @param region table Texture, Line, FontString or EditBox
 --- @param role string role name, see Theme.Palette
 --- @param alpha number|nil overrides the role's own alpha
@@ -123,7 +123,7 @@ function Theme.Bind(region, role, alpha)
     paint(region, role, alpha)
 end
 
---- Returns the game's colour for an item quality. An unknown quality gives white.
+--- Returns the game's color for an item quality. An unknown quality gives white.
 --- @param quality number|nil item quality
 --- @return number r, number g, number b
 function Theme.QualityColor(quality)
@@ -132,8 +132,8 @@ function Theme.QualityColor(quality)
     return color.r, color.g, color.b
 end
 
---- Colours a region with an item quality colour and removes any role bound to it.
---- Quality colours come from the game and do not change with the theme.
+--- Colors a region with an item quality color and removes any role bound to it.
+--- Quality colors come from the game and do not change with the theme.
 --- @param region table Texture or FontString
 --- @param quality number|nil item quality
 --- @param alpha number|nil defaults to 1
@@ -147,7 +147,7 @@ function Theme.Quality(region, quality, alpha)
     end
 end
 
---- Registers a painter for colours that Theme.Bind cannot express, such as a gradient.
+--- Registers a painter for colors that Theme.Bind cannot express, such as a gradient.
 --- The painter runs once now and again after every theme change.
 --- @param painter fun(palette: table) receives the active palette
 function Theme.Register(painter)
@@ -155,7 +155,7 @@ function Theme.Register(painter)
     painter(Theme.Palette())
 end
 
---- Saves the theme and recolours everything bound or registered, without a reload.
+--- Saves the theme and recolors everything bound or registered, without a reload.
 --- @param key string theme key, one of the values from Theme.Choices
 function Theme.Set(key)
     Storage.account.theme = key

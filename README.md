@@ -3,7 +3,7 @@
 A loot filter addon for the WoW Forever client. Your rules leave junk on
 the corpse or destroy it, and a blacklist handles the rest.
 
-Write a rule and it decides for every item that matches: grey items worth less than a few
+Write a rule and it decides for every item that matches: gray items worth less than a few
 silver, cloth armour your warrior will never wear, anything below a level you set. Items a
 rule matches stay on the corpse when you loot, or go to your bags and get destroyed. A
 per-character blacklist names the one-off items no rule should have to describe.
@@ -27,7 +27,7 @@ It does nothing until you write a rule or blacklist something. One person's tras
 another's reagent, so it ships empty.
 
 1. Open the window with `/nothanks`, `/noty` or `/nt`, or left-click the minimap button.
-2. On the **Rules** tab, press **Add a rule**. Tick grey under **Quality is one of**, type
+2. On the **Rules** tab, press **Add a rule**. Tick gray under **Quality is one of**, type
    `5s` in **Sell price at most**, and press **Save rule**.
 3. Go and loot. The rule starts in **Test**, so it takes nothing and records what it would
    have taken.
@@ -234,6 +234,6 @@ the changelog. The pull request check fails without it.
 change files as the new version, moves their notes into `CHANGELOG.md`, tags the release
 and packages it.
 
-## Licence
+## License
 
 GPL-3.0-or-later. See `LICENSE`.

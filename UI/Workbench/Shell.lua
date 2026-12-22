@@ -216,7 +216,7 @@ function Workbench.Hide()
     if frame then frame:Hide() end
 end
 
---- Saves the window scale and applies it, keeping the window's centre where it is. The window
+--- Saves the window scale and applies it, keeping the window's center where it is. The window
 --- applies the saved scale this way each time it is shown. The frame is drawn at 1.2 times the
 --- saved scale, so 100% is 941 by 614 screen units.
 --- @param value number scale, 1 is 100%
