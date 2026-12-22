@@ -1,3 +1,29 @@
+## 1.3.0
+
+- The auction column on the Loot tab can now use prices from AuctionMaster, Auctioneer or
+  TradeSkillMaster as well as Auctionator.
+- New option **Auction prices from** chooses the addon. **Automatic**, the default, uses
+  the first one installed, in the order Auctionator, AuctionMaster, Auctioneer,
+  TradeSkillMaster.
+- Bind on Pickup items now show "BoP" in the auction column instead of "?", and quest
+  items show "Quest".
+- The price columns now say "No sell price" and "No data" instead of showing a dash and "?".
+- Scroll bars are wider and can now be dragged, or clicked to jump to a position.
+- The window has a new design, with the same tabs and features as before.
+- New option **Color theme** offers sixteen themes.
+- Rules are now edited in place on the Rules tab, with each rule's recent matches shown
+  beside it.
+- The Loot and Blacklist tabs show the selected item's details in a side panel. Tick two
+  or more items to add or remove them together from that panel.
+- Confirmations for deleting a rule, clearing the history and leaving a rule with unsaved
+  changes now appear inside the window.
+- The Loot and Blacklist tabs can be sorted by item, count, vendor price or auction price.
+  Click a column header to sort and click it again to reverse the order.
+- Adding items to the blacklist or removing them shows a short message with an **Undo**
+  button.
+- Clicking the minimap button with either mouse button now opens the window. Right-click
+  no longer opens the options.
+
 ## 1.2.0
 
 - Internal: releases are built from change files. No change to the addon.
