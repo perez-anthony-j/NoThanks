@@ -151,6 +151,7 @@ local function build()
     frame = CreateFrame("Frame", FRAME_NAME, UIParent)
     frame:SetSize(WIDTH, HEIGHT)
     frame:SetPoint("CENTER")
+    frame:SetScale(Storage.account.windowScale)
     frame:SetFrameStrata("HIGH")
     frame:SetToplevel(true)
     frame:SetMovable(true)
@@ -167,7 +168,9 @@ local function build()
     body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(1 + PAD), 1 + PAD)
 
     frame:SetScript("OnShow", function()
-        Workbench.SetScale(Storage.account.windowScale)
+        if frame:GetScale() ~= Storage.account.windowScale then
+            Workbench.SetScale(Storage.account.windowScale)
+        end
         showPage(current)
     end)
 end
