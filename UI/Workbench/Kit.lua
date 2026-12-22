@@ -1018,7 +1018,7 @@ end
 --- Creates a table: a header row over virtualised rows, with zebra striping, a wash on the
 --- selected row, wheel scrolling and a scroll bar. Anchor or size the returned frame; it shows
 --- as many rows as fit its height. A row whose data has a `link` shows that item's tooltip on
---- hover.
+--- hover. The wash is hidden while two or more rows are ticked.
 ---
 --- config fields:
 ---   columns    list of column definitions, see below (required)
@@ -1064,6 +1064,7 @@ function Kit.Table(parent, config)
     local rows, data, lefts, spans = {}, {}, {}, {}
     local checked, selected = {}, nil
     local offset, visible = 0, 0
+    local several = false
     local bar, render
 
     local empty = Kit.Text(tbl, "body", "muted")
@@ -1135,7 +1136,7 @@ function Kit.Table(parent, config)
                 Theme.Bind(cell.text, role or column.role or "text")
             end
         end
-        row.wash:SetShown(selected ~= nil and entry.key == selected)
+        row.wash:SetShown(selected ~= nil and entry.key == selected and not several)
         if row.check then row.check:Refresh() end
     end
 
@@ -1159,6 +1160,8 @@ function Kit.Table(parent, config)
 
     function render()
         local total = #data
+        local first = next(checked)
+        several = first ~= nil and next(checked, first) ~= nil
         offset = math.max(0, math.min(offset, total - visible))
         for slot = 1, visible do
             local row, entry = rows[slot], data[slot + offset]
@@ -1213,7 +1216,7 @@ function Kit.Table(parent, config)
                 function()
                     local key = row.data.key
                     checked[key] = not checked[key] or nil
-                    row.check:Refresh()
+                    render()
                     if config.onCheck then config.onCheck() end
                 end)
             row.check:SetPoint("LEFT", row, "LEFT", CELL_PAD, 0)

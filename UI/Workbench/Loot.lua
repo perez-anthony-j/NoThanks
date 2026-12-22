@@ -17,12 +17,18 @@ local SWATCH = 14
 local SWATCH_GAP = 5
 local CAPTION_GAP = 6
 local STATUS_WIDTH = 112
-local ACTION_GAP = 8
+local NOTICE_GAP = 8
+local NOTICE_WIDTH = 240
 local PANEL_PAD = 14
 local PANEL_GAP = 11
 local PANEL_ICON = 38
 local PANEL_HEADER = 46
 local PANEL_BUTTON = 29
+local PICK_HEADING = 18
+local PICK_ROW = 22
+local PICK_ICON = 16
+local PICK_GAP = 7
+local LINK_GAP = 4
 local SOURCE_SHIFT = 20
 local RULE_GAP = 10
 
@@ -54,12 +60,6 @@ local function inWindow(seen)
     if not seen or seen == 0 then return false end
     if window == "SESSION" then return seen >= History.SessionStart end
     return seen >= time() - WEEK_SPAN
-end
-
-local function actionLabel(spec, count)
-    local template = ns.L[spec.actionLabel]
-    if count > 0 then return string.format(template, count) end
-    return (template:gsub("%s*%(%%d%)", ""))
 end
 
 local function auctionValue(entry)
@@ -100,14 +100,6 @@ local function collect(page)
     end
     table.sort(entries, spec.before)
     page.entries, page.total, page.unresolved = entries, total, unresolved
-end
-
-local function syncActions(page)
-    local count = #page.list:Checked()
-    page.bulk:SetText(actionLabel(page.spec, count))
-    page.bulk:SetEnabled(count > 0)
-    page.clear:SetShown(count > 0)
-    if page.clearHistory then page.clearHistory:SetShown(next(Storage.History()) ~= nil) end
 end
 
 local function showDetail(page)
@@ -161,16 +153,82 @@ local function showDetail(page)
     end
 end
 
+local function showPanel(page)
+    local keys = page.list:Checked()
+    local count = #keys
+    if count == 1 then page.list:Select(keys[1]) end
+    page.selection:SetShown(count > 1)
+    if count < 2 then
+        showDetail(page)
+        return
+    end
+    page.detail:Hide()
+    page.none:Hide()
+    local ticked = {}
+    for _, key in ipairs(keys) do ticked[key] = true end
+    local canvas = page.picked.canvas
+    local shown, vendor, auction, label = 0, nil, nil, nil
+    for _, entry in ipairs(page.entries) do
+        if ticked[entry.key] then
+            shown = shown + 1
+            local row = page.picks[shown]
+            if not row then
+                row = CreateFrame("Frame", nil, canvas)
+                row:SetHeight(PICK_ROW)
+                row:SetPoint("TOPLEFT", canvas, "TOPLEFT", 0, -(shown - 1) * PICK_ROW)
+                row:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", 0, -(shown - 1) * PICK_ROW)
+                row.icon = Kit.Icon(row, PICK_ICON)
+                row.icon:SetPoint("LEFT", row, "LEFT", 0, 0)
+                row.name = Kit.Text(row, "item")
+                row.name:SetPoint("LEFT", row.icon, "RIGHT", PICK_GAP, 0)
+                row.name:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+                page.picks[shown] = row
+            end
+            row.icon:SetItem(entry.itemID, entry.quality)
+            row.name:SetText(entry.name or ("item:" .. tostring(entry.key)))
+            Theme.Quality(row.name, entry.quality)
+            row:Show()
+            local price = Prices.Vendor(entry.itemID)
+            if price then vendor = (vendor or 0) + price end
+            local value = auctionValue(entry)
+            if type(value) == "number" then
+                auction = (auction or 0) + value
+            elseif shown == 1 then
+                label = value
+            elseif value ~= label then
+                label = nil
+            end
+        end
+    end
+    for index = shown + 1, #page.picks do page.picks[index]:Hide() end
+    page.heading:SetText(string.format(ns.L.ITEMS_SELECTED, count):upper())
+    page.picked:SetHeight(math.min(shown, page.fits) * PICK_ROW)
+    page.picked:SetContentHeight(shown * PICK_ROW)
+    page.vendorTotal:SetValue(Kit.Money(vendor))
+    if label and not auction then
+        page.auctionTotal:SetValue(label, "muted")
+    else
+        page.auctionTotal:SetValue(Kit.Money(auction))
+    end
+    page.bulk:SetText(string.format(ns.L[page.spec.bulkLabel], count))
+end
+
 function Items.ClearSelection()
     for _, page in ipairs(pages) do
         page.list:ClearChecked()
         page.list:ScrollTo(1)
+        page.notice:SetText("")
     end
 end
 
 local function act(page, keys)
     for _, key in ipairs(keys) do page.spec.act(key) end
     Items.ClearSelection()
+    if #keys == 1 then
+        page.notice:SetText(ns.L[page.spec.doneLabel .. "_ONE"])
+    else
+        page.notice:SetText(string.format(ns.L[page.spec.doneLabel .. "_MANY"], #keys))
+    end
     ns.Resync()
     Workbench.Refresh()
 end
@@ -254,40 +312,39 @@ local function buildList(page, parent, width)
                 act(page, { entry.key })
                 return true
             end
-            if button == "RightButton" or IsModifierKeyDown() then
+            local count = #page.list:Checked()
+            if button == "RightButton" or IsModifierKeyDown() or count > 1 then
                 page.list:ToggleChecked(entry.key)
-                syncActions(page)
+                page.notice:SetText("")
+                showPanel(page)
                 return true
             end
+            if count == 1 then page.list:ClearChecked() end
         end,
-        onSelect = function() showDetail(page) end,
-        onCheck = function() syncActions(page) end,
+        onSelect = function()
+            page.notice:SetText("")
+            showPanel(page)
+        end,
+        onCheck = function()
+            page.notice:SetText("")
+            showPanel(page)
+        end,
     })
     page.list:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -(TOOLBAR + TOOLBAR_GAP))
     page.list:SetSize(width, Workbench.Metrics.height - TOOLBAR - TOOLBAR_GAP - FOOTER)
 end
 
 local function buildFooter(page, parent, width)
-    local spec = page.spec
     local middle = math.floor(FOOTER / 2)
     page.status = Kit.Text(parent, "body", "secondary")
     page.status:SetPoint("LEFT", parent, "BOTTOMLEFT", 0, middle)
     page.status:SetWidth(STATUS_WIDTH)
 
-    page.bulk = Kit.Button(parent, actionLabel(spec, 0),
-        function() act(page, page.list:Checked()) end, "accent")
-    page.bulk:SetPoint("LEFT", page.status, "RIGHT", ACTION_GAP, 0)
-    Kit.Tooltip(page.bulk, function(self)
-        if not self:IsEnabled() then return ns.L[spec.actionHint] end
-    end)
+    page.notice = Kit.Text(parent, "body", "secondary")
+    page.notice:SetPoint("LEFT", page.status, "RIGHT", NOTICE_GAP, 0)
+    page.notice:SetWidth(NOTICE_WIDTH)
 
-    page.clear = Kit.Button(parent, ns.L.CLEAR_SELECTION, function()
-        Items.ClearSelection()
-        Workbench.Refresh()
-    end, "link")
-    page.clear:SetPoint("LEFT", page.bulk, "RIGHT", 0, 0)
-
-    if not spec.history then return end
+    if not page.spec.history then return end
     page.clearHistory = Kit.Button(parent, ns.L.CLEAR_HISTORY, function()
         Kit.Dialog({
             heading = ns.L.CLEAR_HISTORY,
@@ -355,7 +412,7 @@ local function buildPanel(page, parent)
     page.source.label:SetPoint("RIGHT", page.source, "CENTER", SOURCE_SHIFT, 0)
     page.source.value:SetPoint("LEFT", page.source, "CENTER", SOURCE_SHIFT, 0)
 
-    page.action = Kit.Button(detail, actionLabel(spec, 0),
+    page.action = Kit.Button(detail, (ns.L[spec.actionLabel]:gsub("%s*%(%%d%)", "")),
         function() act(page, { page.list:Selected() }) end, spec.actionVariant, inner)
     page.action:SetHeight(PANEL_BUTTON)
     page.hint = Kit.Text(detail, "body", "secondary")
@@ -363,6 +420,35 @@ local function buildPanel(page, parent)
     page.hint:SetWidth(inner)
     page.hint:SetWordWrap(true)
     page.hint:SetSpacing(3)
+
+    local selection = CreateFrame("Frame", nil, card.body)
+    selection:SetAllPoints(detail)
+    page.selection = selection
+    page.heading = Kit.Text(selection, "heading", "text")
+    page.heading:SetPoint("TOPLEFT", selection, "TOPLEFT", 0, 0)
+    page.heading:SetWidth(inner)
+    page.picks = {}
+    page.picked = Kit.Scroller(selection)
+    page.picked:SetPoint("TOPLEFT", selection, "TOPLEFT", 0, -(PICK_HEADING + PANEL_GAP))
+    page.picked:SetPoint("TOPRIGHT", selection, "TOPRIGHT", 0, -(PICK_HEADING + PANEL_GAP))
+    page.vendorTotal = Kit.Stat(selection, ns.L.TOTAL_VENDOR)
+    page.vendorTotal:SetPoint("TOPLEFT", page.picked, "BOTTOMLEFT", 0, 0)
+    page.vendorTotal:SetPoint("TOPRIGHT", page.picked, "BOTTOMRIGHT", 0, 0)
+    Kit.Rule(page.vendorTotal, "TOP")
+    page.auctionTotal = Kit.Stat(selection, ns.L.TOTAL_AUCTION)
+    page.auctionTotal:SetPoint("TOPLEFT", page.vendorTotal, "BOTTOMLEFT", 0, 0)
+    page.auctionTotal:SetPoint("TOPRIGHT", page.vendorTotal, "BOTTOMRIGHT", 0, 0)
+    page.bulk = Kit.Button(selection, "",
+        function() act(page, page.list:Checked()) end, spec.actionVariant, inner)
+    page.bulk:SetHeight(PANEL_BUTTON)
+    page.bulk:SetPoint("TOPLEFT", page.auctionTotal, "BOTTOMLEFT", 0, -PANEL_GAP)
+    local clear = Kit.Button(selection, ns.L.CLEAR_SELECTION, function()
+        Items.ClearSelection()
+        Workbench.Refresh()
+    end, "link")
+    clear:SetPoint("TOP", page.bulk, "BOTTOM", 0, -LINK_GAP)
+    page.fits = math.floor((metrics.height - 2 - PANEL_PAD * 2 - PICK_HEADING - PANEL_GAP * 2
+        - page.vendorTotal:GetHeight() * 2 - PANEL_BUTTON - LINK_GAP - clear:GetHeight()) / PICK_ROW)
 
     if not spec.history then return end
     page.rule = Kit.Text(detail, "small", "muted")
@@ -394,6 +480,11 @@ local function refresh(page)
     for _, swatch in ipairs(page.swatches) do swatch:Refresh() end
     if page.window then page.window:Refresh() end
     page.list:SetEmptyText(filtering() and ns.L.EMPTY_FILTER or page.spec.empty())
+    local listed = {}
+    for _, entry in ipairs(page.entries) do listed[entry.key] = true end
+    for _, key in ipairs(page.list:Checked()) do
+        if not listed[key] then page.list:ToggleChecked(key) end
+    end
     page.list:SetRows(page.entries)
     if not selectedEntry(page) then
         page.list:Select(page.entries[1] and page.entries[1].key)
@@ -403,8 +494,8 @@ local function refresh(page)
     else
         page.status:SetText(string.format(ns.L.STATUS_ALL, page.total))
     end
-    syncActions(page)
-    showDetail(page)
+    if page.clearHistory then page.clearHistory:SetShown(next(Storage.History()) ~= nil) end
+    showPanel(page)
 end
 
 function Items.Page(spec)
@@ -450,7 +541,8 @@ Workbench.RegisterPage("loot", Items.Page({
     act = Storage.Add,
     countLabel = "COL_LOOTED",
     actionLabel = "BLACKLIST_SELECTED",
-    actionHint = "BLACKLIST_HINT",
+    bulkLabel = "BLACKLIST_COUNT",
+    doneLabel = "ITEMS_ADDED",
     quickHint = "SETTING_QUICKADD_HELP",
     actionVariant = "primary",
     history = true,
