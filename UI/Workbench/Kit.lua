@@ -1,0 +1,1441 @@
+local addonName, ns = ...
+local Workbench, UI = ns.Workbench, ns.UI
+local Theme, Kit = Workbench.Theme, Workbench.Kit
+
+local FONT_PATH = "Interface\\AddOns\\NoThanks\\Media\\Fonts\\"
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+local ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local LENS = "Interface\\Common\\UI-Searchbox-Icon"
+local UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
+
+local FONTS = {
+    body = { "Barlow-Regular", 11 },
+    small = { "Barlow-Regular", 10 },
+    medium = { "Barlow-Medium", 11 },
+    strong = { "Barlow-Medium", 12 },
+    label = { "BarlowCondensed-SemiBold", 11 },
+    heading = { "BarlowCondensed-SemiBold", 14 },
+    title = { "BarlowCondensed-SemiBold", 18 },
+    display = { "BarlowCondensed-SemiBold", 21 },
+    button = { "BarlowCondensed-Bold", 13 },
+    wordmark = { "BarlowCondensed-Bold", 19 },
+}
+
+local CONTROL = 24
+local DISABLED_ALPHA = 0.4
+local EDGES = {
+    { "TOPLEFT", "TOPRIGHT", 0 },
+    { "BOTTOMLEFT", "BOTTOMRIGHT", 0 },
+    { "TOPLEFT", "BOTTOMLEFT", 1 },
+    { "TOPRIGHT", "BOTTOMRIGHT", 1 },
+}
+local GLYPHS = {
+    up = { { -3, -1.5, 0, 1.5 }, { 0, 1.5, 3, -1.5 } },
+    down = { { -3, 1.5, 0, -1.5 }, { 0, -1.5, 3, 1.5 } },
+    close = { { -3, -3, 3, 3 }, { -3, 3, 3, -3 } },
+}
+local GLYPH_THICKNESS = 1.5
+local BUTTON_STYLES = {
+    primary = { fill = "accent", ink = "onAccent", font = "button", caps = true, glow = 0.15 },
+    outline = { edge = "accent", ink = "accent", font = "button", caps = true, glow = 0.06 },
+    accent = { edge = "accent", ink = "accent", font = "body", glow = 0.06 },
+    plain = { edge = "hairline", ink = "text", font = "body", glow = 0.06 },
+    danger = { edge = "badEdge", ink = "bad", font = "body", glow = 0.06 },
+    link = { ink = "secondary", lit = "accent", font = "body", glow = 0 },
+}
+local BUTTON_PAD = 11
+local ICON_BUTTON = 21
+local SWITCH_WIDTH = 27
+local SWITCH_HEIGHT = 14
+local SWITCH_KNOB = 10
+local CHECK = 12
+local SEGMENT_PAD = 10
+local LARGE_SWATCH = 20
+local DROP_ROWS = 10
+local DROP_ROW = 20
+local SCROLL_WIDTH = 6
+local SCROLL_THUMB = 18
+local SCROLL_GUTTER = 10
+local WHEEL_STEP = 28
+local FIELD_INSET = 8
+local SEARCH_INSET = 24
+local SLIDER_VALUE = 42
+local SLIDER_THUMB = 11
+local ROW_HEIGHT = 29
+local HEADER_HEIGHT = 26
+local CELL_PAD = 10
+local CHECK_SPAN = 24
+local ICON_GAP = 8
+local CARD_HEADING = 27
+local CARD_PAD = 11
+local SETTING_MIN = 38
+local SETTING_GAP = 13
+local STAT_HEIGHT = 27
+local MINUTE_SPAN = 60
+local HOUR_SPAN = 60 * 60
+local DAY_SPAN = 24 * 60 * 60
+
+local fonts = { item = GameFontHighlightSmall, itemLarge = GameFontHighlightLarge }
+for style, spec in pairs(FONTS) do
+    local font = CreateFont("NoThanksWorkbenchFont_" .. style)
+    font:SetFont(FONT_PATH .. spec[1] .. ".ttf", spec[2], "")
+    fonts[style] = font
+end
+
+local function hoverable(frame, paint)
+    frame:SetScript("OnEnter", function(self)
+        self.hover = true
+        paint()
+    end)
+    local function leave(self)
+        self.hover = false
+        paint()
+    end
+    frame:SetScript("OnLeave", leave)
+    frame:SetScript("OnHide", leave)
+end
+
+local function tinted(frame, layer)
+    local texture = frame:CreateTexture(nil, layer)
+    texture:SetTexture(WHITE)
+    texture.tinted = true
+    return texture
+end
+
+local function rounded(frame, texture, size, point)
+    local mask = frame:CreateMaskTexture()
+    mask:SetTexture(ROUND, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetSize(size, size)
+    mask:SetPoint(point, texture, point)
+    texture:AddMaskTexture(mask)
+end
+
+local function glyph(frame, name, point, x, y)
+    local lines = {}
+    for index, spec in ipairs(GLYPHS[name]) do
+        local line = frame:CreateLine(nil, "OVERLAY")
+        line:SetThickness(GLYPH_THICKNESS)
+        line:SetStartPoint(point, frame, x + spec[1], y + spec[2])
+        line:SetEndPoint(point, frame, x + spec[3], y + spec[4])
+        lines[index] = line
+    end
+    return lines
+end
+
+local function ink(regions, role, alpha)
+    for _, region in ipairs(regions) do Theme.Bind(region, role, alpha) end
+end
+
+local function dim(frame)
+    frame:SetAlpha(frame:IsEnabled() and 1 or DISABLED_ALPHA)
+end
+
+--- Creates a font string in one of the Workbench fonts, left-aligned, on one line, coloured by role.
+--- Styles: body (Barlow 11), small (Barlow 10), medium (Barlow Medium 11), strong (Barlow Medium
+--- 12), label (Barlow Condensed SemiBold 11), heading (14), title (18), display (21), button
+--- (Barlow Condensed Bold 13), wordmark (19), item and itemLarge (the game font, for item names).
+--- Condensed styles are meant for upper-case text; pass the text already upper-cased.
+--- Give the string a width, or two horizontal anchors, when it sits beside another widget. Call
+--- SetWordWrap(true) on it for a paragraph. Recolour it with Theme.Bind or Theme.Quality.
+--- @param parent table frame that owns the string
+--- @param style string|nil font style, default "body"
+--- @param role string|nil colour role, default "text"
+--- @param layer string|nil draw layer, default "OVERLAY"
+--- @return table fontString
+function Kit.Text(parent, style, role, layer)
+    local text = parent:CreateFontString(nil, layer or "OVERLAY")
+    text:SetFontObject(fonts[style or "body"])
+    text:SetJustifyH("LEFT")
+    text:SetWordWrap(false)
+    Theme.Bind(text, role or "text")
+    return text
+end
+
+--- Covers a frame with a flat colour.
+--- @param frame table frame to cover
+--- @param role string colour role
+--- @param alpha number|nil overrides the role's own alpha
+--- @param layer string|nil draw layer, default "BACKGROUND"
+--- @return table texture
+function Kit.Fill(frame, role, alpha, layer)
+    local texture = frame:CreateTexture(nil, layer or "BACKGROUND")
+    texture:SetAllPoints(frame)
+    Theme.Bind(texture, role, alpha)
+    return texture
+end
+
+--- Draws a border inside a frame's edges.
+--- @param frame table frame to outline
+--- @param role string|nil colour role, default "hairline"
+--- @param alpha number|nil overrides the role's own alpha
+--- @param thickness number|nil default 1
+--- @return table edge with edge:Set(role, alpha), edge:SetQuality(quality) and edge:SetShown(shown)
+function Kit.Edge(frame, role, alpha, thickness)
+    thickness = thickness or 1
+    local textures = {}
+    for index, spec in ipairs(EDGES) do
+        local texture = frame:CreateTexture(nil, "BORDER")
+        texture:SetPoint(spec[1], frame, spec[1], 0, -spec[3] * thickness)
+        texture:SetPoint(spec[2], frame, spec[2], 0, spec[3] * thickness)
+        if spec[3] == 1 then texture:SetWidth(thickness) else texture:SetHeight(thickness) end
+        textures[index] = texture
+    end
+    local edge = {}
+    function edge:Set(newRole, newAlpha)
+        ink(textures, newRole, newAlpha)
+    end
+    function edge:SetQuality(quality)
+        for _, texture in ipairs(textures) do Theme.Quality(texture, quality) end
+    end
+    function edge:SetShown(shown)
+        for _, texture in ipairs(textures) do texture:SetShown(shown) end
+    end
+    edge:Set(role or "hairline", alpha)
+    return edge
+end
+
+--- Draws a horizontal line along the top or bottom of a frame.
+--- @param frame table frame to draw on
+--- @param side string "TOP" or "BOTTOM"
+--- @param role string|nil colour role, default "hairline"
+--- @param alpha number|nil overrides the role's own alpha
+--- @param inset number|nil distance kept from the left and right ends, default 0
+--- @return table texture
+function Kit.Rule(frame, side, role, alpha, inset)
+    local texture = frame:CreateTexture(nil, "BORDER")
+    inset = inset or 0
+    texture:SetPoint(side .. "LEFT", frame, side .. "LEFT", inset, 0)
+    texture:SetPoint(side .. "RIGHT", frame, side .. "RIGHT", -inset, 0)
+    texture:SetHeight(1)
+    Theme.Bind(texture, role or "hairline", alpha)
+    return texture
+end
+
+--- Shows a tooltip while the mouse is over a frame. The frame must receive mouse events.
+--- Attach it after the widget is created; it hooks the scripts the widget already has.
+--- @param frame table frame to hook
+--- @param source string|fun(frame: table): string|nil, ... the title, or a function returning the
+---   title and any number of further lines. A nil title shows no tooltip.
+--- @param anchor string|nil GameTooltip anchor, default "ANCHOR_TOP"
+function Kit.Tooltip(frame, source, anchor)
+    frame:HookScript("OnEnter", function(self)
+        local lines = { source }
+        if type(source) == "function" then lines = { source(self) } end
+        if not lines[1] then return end
+        GameTooltip:SetOwner(self, anchor or "ANCHOR_TOP")
+        GameTooltip:SetText(lines[1], 1, 1, 1, 1, true)
+        local r, g, b = Theme.Color("secondary")
+        for index = 2, #lines do GameTooltip:AddLine(lines[index], r, g, b, true) end
+        GameTooltip:Show()
+    end)
+    local function hide(self)
+        if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+    end
+    frame:HookScript("OnLeave", hide)
+    frame:HookScript("OnHide", hide)
+end
+
+--- Formats an amount of copper the way the price columns show it.
+--- @param copper number|nil amount; nil means the price is not known
+--- @return string text coins, or the "No sell price" / "No data" label
+--- @return string role "text" for a price, "muted" for a label
+function Kit.Money(copper)
+    local text = UI.MoneyShort(copper)
+    if type(copper) == "number" and copper > 0 then return text, "text" end
+    return text, "muted"
+end
+
+--- Formats a timestamp as the time elapsed since then ("just now", "5m ago", "3h ago", "2d ago").
+--- @param at number value of time() when the event happened
+--- @return string text
+function Kit.Ago(at)
+    local span = time() - at
+    if span < MINUTE_SPAN then return ns.L.AGO_NOW end
+    if span < HOUR_SPAN then
+        return string.format(ns.L.AGO_MINUTES, math.floor(span / MINUTE_SPAN))
+    end
+    if span < DAY_SPAN then
+        return string.format(ns.L.AGO_HOURS, math.floor(span / HOUR_SPAN))
+    end
+    return string.format(ns.L.AGO_DAYS, math.floor(span / DAY_SPAN))
+end
+
+--- Creates a text button, 24 high.
+--- Variants: "primary" (accent fill, upper-case condensed label), "outline" (accent border,
+--- upper-case condensed label), "accent" (accent border, body font), "plain" (hairline border),
+--- "danger" (red border and label), "link" (no border, secondary text that turns accent on hover).
+--- The button sizes itself to its label unless a width is given. Call SetHeight(29) for the large
+--- side-panel size. A disabled button still fires OnEnter, so Kit.Tooltip can explain why.
+--- @param parent table
+--- @param label string
+--- @param onClick fun(self: table, mouseButton: string)
+--- @param variant string|nil default "plain"
+--- @param width number|nil fixed width; nil fits the label
+--- @return table button with button:SetText(text), button:SetEnabled(enabled) and button.label
+function Kit.Button(parent, label, onClick, variant, width)
+    local style = BUTTON_STYLES[variant or "plain"]
+    local button = CreateFrame("Button", nil, parent)
+    button:SetHeight(CONTROL)
+    button:SetMotionScriptsWhileDisabled(true)
+    if style.fill then Kit.Fill(button, style.fill) end
+    if style.edge then Kit.Edge(button, style.edge) end
+    local glow = Kit.Fill(button, "white", style.glow, "ARTWORK")
+    button.label = Kit.Text(button, style.font, style.ink)
+    button.label:SetPoint("CENTER")
+    button.label:SetJustifyH("CENTER")
+    if width then
+        button:SetWidth(width)
+        button.label:SetWidth(width - BUTTON_PAD)
+    end
+    local function paint()
+        local lit = button.hover and button:IsEnabled()
+        glow:SetShown(lit)
+        if style.lit then Theme.Bind(button.label, lit and style.lit or style.ink) end
+        dim(button)
+    end
+    function button:SetText(value)
+        self.label:SetText(style.caps and value:upper() or value)
+        if not width then
+            self:SetWidth(math.ceil(self.label:GetStringWidth()) + BUTTON_PAD * 2)
+        end
+    end
+    function button:SetEnabled(enabled)
+        if enabled then self:Enable() else self:Disable() end
+        paint()
+    end
+    hoverable(button, paint)
+    button:SetScript("OnClick", onClick)
+    button:SetText(label)
+    paint()
+    return button
+end
+
+--- Creates a square button that shows a drawn icon instead of a label.
+--- @param parent table
+--- @param icon string "up", "down" or "close"
+--- @param onClick fun(self: table, mouseButton: string)
+--- @param size number|nil side length, default 21
+--- @return table button with button:SetEnabled(enabled)
+function Kit.IconButton(parent, icon, onClick, size)
+    local button = CreateFrame("Button", nil, parent)
+    button:SetSize(size or ICON_BUTTON, size or ICON_BUTTON)
+    button:SetMotionScriptsWhileDisabled(true)
+    Kit.Edge(button, "hairline")
+    local glow = Kit.Fill(button, "hover", nil, "ARTWORK")
+    local lines = glyph(button, icon, "CENTER", 0, 0)
+    local function paint()
+        local lit = button.hover and button:IsEnabled()
+        glow:SetShown(lit)
+        ink(lines, lit and "white" or "secondary")
+        dim(button)
+    end
+    function button:SetEnabled(enabled)
+        if enabled then self:Enable() else self:Disable() end
+        paint()
+    end
+    hoverable(button, paint)
+    button:SetScript("OnClick", onClick)
+    paint()
+    return button
+end
+
+--- Creates a pill toggle, 27 by 14. It has no label; put it in a Kit.SettingRow or add Kit.Tooltip.
+--- @param parent table
+--- @param getter fun(): boolean current state
+--- @param setter fun(on: boolean) called with the new state on click
+--- @return table button with button:Refresh() and button:SetEnabled(enabled)
+function Kit.Switch(parent, getter, setter)
+    local button = CreateFrame("Button", nil, parent)
+    button:SetSize(SWITCH_WIDTH, SWITCH_HEIGHT)
+    local half = SWITCH_HEIGHT / 2
+    local left = tinted(button, "ARTWORK")
+    left:SetSize(half, SWITCH_HEIGHT)
+    left:SetPoint("LEFT", button, "LEFT", 0, 0)
+    rounded(button, left, SWITCH_HEIGHT, "LEFT")
+    local right = tinted(button, "ARTWORK")
+    right:SetSize(half, SWITCH_HEIGHT)
+    right:SetPoint("RIGHT", button, "RIGHT", 0, 0)
+    rounded(button, right, SWITCH_HEIGHT, "RIGHT")
+    local middle = tinted(button, "ARTWORK")
+    middle:SetPoint("TOPLEFT", left, "TOPRIGHT", 0, 0)
+    middle:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT", 0, 0)
+    local pill = { left, middle, right }
+    local knob = tinted(button, "OVERLAY")
+    knob:SetSize(SWITCH_KNOB, SWITCH_KNOB)
+    rounded(button, knob, SWITCH_KNOB, "CENTER")
+    function button:Refresh()
+        knob:ClearAllPoints()
+        if getter() then
+            ink(pill, "accent")
+            knob:SetPoint("RIGHT", self, "RIGHT", -2, 0)
+            Theme.Bind(knob, "white")
+        else
+            ink(pill, "track")
+            knob:SetPoint("LEFT", self, "LEFT", 2, 0)
+            Theme.Bind(knob, "secondary")
+        end
+        dim(self)
+    end
+    function button:SetEnabled(enabled)
+        if enabled then self:Enable() else self:Disable() end
+        self:Refresh()
+    end
+    button:SetScript("OnClick", function(self)
+        setter(not getter())
+        self:Refresh()
+    end)
+    button:Refresh()
+    return button
+end
+
+--- Creates a square checkbox. It does not change any state itself; onClick does that, then the
+--- owner calls check:Refresh().
+--- @param parent table
+--- @param getter fun(): boolean whether the box is ticked
+--- @param onClick fun(self: table)
+--- @param size number|nil side length, default 12
+--- @return table button with button:Refresh()
+function Kit.Check(parent, getter, onClick, size)
+    local button = CreateFrame("Button", nil, parent)
+    button:SetSize(size or CHECK, size or CHECK)
+    Kit.Fill(button, "header")
+    local edge = Kit.Edge(button, "hairline")
+    local mark = button:CreateTexture(nil, "ARTWORK")
+    mark:SetPoint("TOPLEFT", button, "TOPLEFT", 3, -3)
+    mark:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -3, 3)
+    Theme.Bind(mark, "accent")
+    function button:Refresh()
+        mark:SetShown(getter() and true or false)
+    end
+    hoverable(button, function() edge:Set(button.hover and "accent" or "hairline") end)
+    button:SetScript("OnClick", onClick)
+    button:Refresh()
+    return button
+end
+
+--- Creates a row of mutually exclusive segments, 24 high. The group's width is the sum of its
+--- segments and is final when this returns.
+--- @param parent table
+--- @param choices table list of { value = any, label = string }
+--- @param getter fun(): any the current value
+--- @param setter fun(value: any) called when a segment is clicked
+--- @param segmentWidth number|nil the same width for every segment; nil fits each label
+--- @param tooltip string|nil shown over every segment
+--- @return table frame with frame:Refresh()
+function Kit.Segmented(parent, choices, getter, setter, segmentWidth, tooltip)
+    local group = CreateFrame("Frame", nil, parent)
+    group:SetHeight(CONTROL)
+    Kit.Edge(group, "hairline")
+    local segments = {}
+    local function paint()
+        local current = getter()
+        for _, segment in ipairs(segments) do
+            local on = current == segment.value
+            segment.wash:SetShown(on)
+            Theme.Bind(segment.label, on and "white" or (segment.hover and "text" or "secondary"))
+        end
+    end
+    local x = 1
+    for index, choice in ipairs(choices) do
+        local segment = CreateFrame("Button", nil, group)
+        segment.value = choice.value
+        segment.label = Kit.Text(segment, "body", "secondary")
+        segment.label:SetText(choice.label)
+        segment.label:SetPoint("CENTER")
+        local width = segmentWidth or math.ceil(segment.label:GetStringWidth()) + SEGMENT_PAD * 2
+        segment:SetSize(width, CONTROL - 2)
+        segment:SetPoint("TOPLEFT", group, "TOPLEFT", x, -1)
+        x = x + width
+        segment.wash = Kit.Fill(segment, "wash")
+        hoverable(segment, paint)
+        segment:SetScript("OnClick", function(self)
+            setter(self.value)
+            paint()
+        end)
+        if tooltip then Kit.Tooltip(segment, tooltip) end
+        segments[index] = segment
+    end
+    group:SetWidth(x + 1)
+    function group:Refresh()
+        paint()
+    end
+    paint()
+    return group
+end
+
+--- Creates a scroll bar, 6 wide. The caller anchors its top and bottom; it hides itself when
+--- everything fits. Dragging the thumb keeps the grab point; a click on the track jumps there
+--- and continues as a drag.
+--- @param parent table
+--- @param onScroll fun(fraction: number) called with 0 at the top and 1 at the bottom
+--- @return table frame with frame:Paint(visible, total, position), all three in the same unit
+---   (rows or pixels): how much is visible, how much exists, and how far it is scrolled.
+function Kit.ScrollBar(parent, onScroll)
+    local bar = CreateFrame("Frame", nil, parent)
+    bar:SetWidth(SCROLL_WIDTH)
+    bar:EnableMouse(true)
+    Kit.Fill(bar, "white", 0.05)
+    local thumb = bar:CreateTexture(nil, "OVERLAY")
+    thumb:SetWidth(SCROLL_WIDTH)
+    Theme.Bind(thumb, "accent", 0.6)
+    bar:Hide()
+
+    local height, top, grab = 0, 0, 0
+    local function cursorDepth()
+        local _, y = GetCursorPosition()
+        return bar:GetTop() - y / bar:GetEffectiveScale()
+    end
+    local function follow()
+        if not IsMouseButtonDown("LeftButton") then
+            bar:SetScript("OnUpdate", nil)
+            return
+        end
+        onScroll(math.max(0, math.min(1, (cursorDepth() - grab) / (bar:GetHeight() - height))))
+    end
+    bar:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" then return end
+        grab = cursorDepth() - top
+        if grab < 0 or grab > height then
+            grab = height / 2
+            follow()
+        end
+        bar:SetScript("OnUpdate", follow)
+    end)
+    function bar:Paint(visible, total, position)
+        if total <= visible then
+            self:Hide()
+            return
+        end
+        local span = self:GetHeight()
+        height = math.max(SCROLL_THUMB, math.floor(span * visible / total))
+        top = (span - height) * position / (total - visible)
+        thumb:SetHeight(height)
+        thumb:SetPoint("TOPRIGHT", self, "TOPRIGHT", 0, -math.floor(top))
+        self:Show()
+    end
+    return bar
+end
+
+--- Creates a dropdown, 24 high. Its list opens on UIParent above everything else, matches the
+--- button's scale, scrolls past ten rows and closes when the button is hidden.
+--- @param parent table
+--- @param width number
+--- @param choices table|fun(): table list of { value = any, label = string }, or a function
+---   returning one; a function is called every time the list opens or the button refreshes
+--- @param getter fun(): any the current value
+--- @param setter fun(value: any) called when a row is chosen
+--- @return table button with button:Refresh(), button:SetEnabled(enabled) and button.label
+function Kit.Dropdown(parent, width, choices, getter, setter)
+    local button = CreateFrame("Button", nil, parent)
+    button:SetSize(width, CONTROL)
+    Kit.Fill(button, "header")
+    local edge = Kit.Edge(button, "hairline")
+    button.label = Kit.Text(button, "body", "text")
+    button.label:SetPoint("LEFT", button, "LEFT", FIELD_INSET, 0)
+    button.label:SetPoint("RIGHT", button, "RIGHT", -20, 0)
+    ink(glyph(button, "down", "RIGHT", -11, 0), "secondary")
+
+    local shield = CreateFrame("Button", nil, UIParent)
+    shield:SetAllPoints(UIParent)
+    shield:SetFrameStrata("FULLSCREEN_DIALOG")
+    shield:RegisterForClicks("AnyUp")
+    shield:Hide()
+
+    local panel = CreateFrame("Frame", nil, UIParent)
+    panel:SetSize(width, DROP_ROW + 2)
+    panel:SetFrameStrata("FULLSCREEN_DIALOG")
+    panel:SetFrameLevel(shield:GetFrameLevel() + 10)
+    panel:EnableMouse(true)
+    panel:EnableMouseWheel(true)
+    Kit.Fill(panel, "header")
+    Kit.Edge(panel, "frame")
+    panel:Hide()
+    panel:SetScript("OnHide", function() shield:Hide() end)
+    local function close() panel:Hide() end
+    shield:SetScript("OnClick", close)
+
+    local function options()
+        if type(choices) == "function" then return choices() end
+        return choices
+    end
+
+    local rows, list, offset = {}, {}, 0
+    local function dropRow(index)
+        local row = rows[index]
+        if row then return row end
+        row = CreateFrame("Button", nil, panel)
+        row:SetHeight(DROP_ROW)
+        row:SetPoint("TOPLEFT", panel, "TOPLEFT", 1, -(index - 1) * DROP_ROW - 1)
+        row:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -1, -(index - 1) * DROP_ROW - 1)
+        row.glow = Kit.Fill(row, "hover")
+        row.label = Kit.Text(row, "body", "text")
+        row.label:SetPoint("LEFT", row, "LEFT", FIELD_INSET, 0)
+        row.label:SetPoint("RIGHT", row, "RIGHT", -SCROLL_GUTTER, 0)
+        function row:Refresh()
+            self.glow:SetShown(self.hover and true or false)
+            Theme.Bind(self.label, self.chosen and "accent" or (self.hover and "white" or "text"))
+        end
+        hoverable(row, function() row:Refresh() end)
+        row:SetScript("OnClick", function(self)
+            close()
+            setter(self.value)
+            button:Refresh()
+        end)
+        rows[index] = row
+        return row
+    end
+
+    local bar
+    local function paint()
+        local total = #list
+        local shown = math.min(total, DROP_ROWS)
+        offset = math.max(0, math.min(offset, total - shown))
+        local current = getter()
+        for index = 1, shown do
+            local choice = list[index + offset]
+            local row = dropRow(index)
+            row.value = choice.value
+            row.chosen = choice.value == current
+            row.label:SetText(choice.label)
+            row:Refresh()
+            row:Show()
+        end
+        for index = shown + 1, #rows do rows[index]:Hide() end
+        panel:SetHeight(shown * DROP_ROW + 2)
+        bar:Paint(shown, total, offset)
+    end
+    bar = Kit.ScrollBar(panel, function(fraction)
+        local target = math.floor(fraction * (#list - DROP_ROWS) + 0.5)
+        if target == offset then return end
+        offset = target
+        paint()
+    end)
+    bar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -2, -2)
+    bar:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -2, 2)
+    bar:SetFrameLevel(panel:GetFrameLevel() + 5)
+    panel:SetScript("OnMouseWheel", function(_, delta)
+        offset = offset - delta
+        paint()
+    end)
+
+    local function open()
+        list = options()
+        offset = 0
+        local current = getter()
+        for index, choice in ipairs(list) do
+            if choice.value == current then offset = math.max(0, index - DROP_ROWS) end
+        end
+        panel:SetSize(button:GetWidth(), math.min(#list, DROP_ROWS) * DROP_ROW + 2)
+        panel:SetScale(button:GetEffectiveScale() / UIParent:GetEffectiveScale())
+        panel:ClearAllPoints()
+        if button:GetBottom() < panel:GetHeight() then
+            panel:SetPoint("BOTTOMLEFT", button, "TOPLEFT", 0, 2)
+        else
+            panel:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -2)
+        end
+        shield:Show()
+        panel:Show()
+        paint()
+    end
+
+    function button:Refresh()
+        local current, text = getter(), ""
+        for _, choice in ipairs(options()) do
+            if choice.value == current then text = choice.label end
+        end
+        self.label:SetText(text)
+        local lit = self:IsEnabled() and (self.hover or panel:IsShown())
+        edge:Set(lit and "accent" or "hairline")
+        dim(self)
+    end
+    function button:SetEnabled(enabled)
+        if enabled then self:Enable() else self:Disable() end
+        self:Refresh()
+    end
+    hoverable(button, function() button:Refresh() end)
+    button:HookScript("OnHide", close)
+    button:SetScript("OnClick", function(self)
+        if panel:IsShown() then close() else open() end
+        self:Refresh()
+    end)
+    button:Refresh()
+    return button
+end
+
+local function field(parent, width, placeholder, onChange, reject, search)
+    local box = CreateFrame("EditBox", nil, parent)
+    box:SetSize(width, CONTROL)
+    box:EnableMouse(true)
+    box:SetAutoFocus(false)
+    box:SetFontObject(fonts.body)
+    Theme.Bind(box, "text")
+    local left = search and SEARCH_INSET or FIELD_INSET
+    local right = search and (CONTROL - 2) or FIELD_INSET
+    box:SetTextInsets(left, right, 0, 0)
+    box:SetMaxLetters(48)
+    Kit.Fill(box, "header")
+    local edge = Kit.Edge(box, "hairline")
+
+    local hint = Kit.Text(box, "body", "muted")
+    hint:SetPoint("LEFT", box, "LEFT", left, 0)
+    hint:SetPoint("RIGHT", box, "RIGHT", -right, 0)
+    hint:SetText(placeholder or "")
+
+    local clear
+    local function changed()
+        if onChange then onChange() end
+    end
+    if search then
+        local lens = box:CreateTexture(nil, "OVERLAY")
+        lens:SetTexture(LENS)
+        lens:SetSize(11, 11)
+        lens:SetPoint("LEFT", box, "LEFT", FIELD_INSET, -1)
+        lens.tinted = true
+        Theme.Bind(lens, "muted")
+        clear = CreateFrame("Button", nil, box)
+        clear:SetSize(CONTROL - 6, CONTROL - 6)
+        clear:SetPoint("RIGHT", box, "RIGHT", -3, 0)
+        local cross = glyph(clear, "close", "CENTER", 0, 0)
+        hoverable(clear, function() ink(cross, clear.hover and "white" or "muted") end)
+        ink(cross, "muted")
+        clear:SetScript("OnClick", function()
+            box:SetText("")
+            box:ClearFocus()
+            changed()
+        end)
+    end
+
+    local function paint()
+        local typed = box:GetText() ~= ""
+        hint:SetShown(not typed)
+        if clear then clear:SetShown(typed) end
+        edge:Set(box.fault and "bad" or (box.focused and "accent" or "hairline"))
+    end
+    function box:SetFault(fault)
+        self.fault = fault
+        paint()
+    end
+    box:SetScript("OnEditFocusGained", function(self) self.focused = true; paint() end)
+    box:SetScript("OnEditFocusLost", function(self) self.focused = false; paint() end)
+    box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    box:SetScript("OnEscapePressed", function(self)
+        self:SetText("")
+        self:ClearFocus()
+        changed()
+    end)
+    box:SetScript("OnTextChanged", function(self, userInput)
+        if userInput and reject then
+            local text = self:GetText()
+            local clean = text:gsub(reject, "")
+            if clean ~= text then
+                local position = self:GetCursorPosition() - (#text - #clean)
+                self:SetText(clean)
+                self:SetCursorPosition(position > 0 and position or 0)
+            end
+        end
+        paint()
+        if userInput then changed() end
+    end)
+    paint()
+    return box
+end
+
+--- Creates a one-line text or number field, 24 high, with a placeholder. Escape empties it.
+--- It is an EditBox: use GetText, SetText, SetNumeric, SetMaxLetters (48 by default) and
+--- SetJustifyH directly. Setting the text from code does not call onChange.
+--- @param parent table
+--- @param width number
+--- @param placeholder string|nil shown while the field is empty
+--- @param onChange fun()|nil called after the player changes the text
+--- @param reject string|nil Lua pattern of characters removed as they are typed
+--- @return table editBox with editBox:SetFault(fault); a truthy fault draws a red border and is
+---   kept in editBox.fault
+function Kit.Input(parent, width, placeholder, onChange, reject)
+    return field(parent, width, placeholder, onChange, reject, false)
+end
+
+--- Creates a search field: a Kit.Input with a magnifier and a clear button.
+--- @param parent table
+--- @param width number
+--- @param placeholder string|nil shown while the field is empty
+--- @param onChange fun()|nil called after the player changes or clears the text
+--- @return table editBox, see Kit.Input
+function Kit.Search(parent, width, placeholder, onChange)
+    return field(parent, width, placeholder, onChange, nil, true)
+end
+
+--- Creates a multi-line text box for export and import strings. It wraps, scrolls with the
+--- wheel and follows the cursor. Enter leaves the box instead of adding a line.
+--- @param parent table
+--- @param width number
+--- @param height number
+--- @param onChange fun()|nil called after the player edits the text
+--- @param onEscape fun()|nil called when Escape is pressed, after focus is released
+--- @return table frame with frame:SetText(text) (editable), frame:SetLocked(text) (read-only:
+---   shows the text selected and restores it if the player types), frame:GetText(),
+---   frame:SetFocus() and frame.box (the EditBox)
+function Kit.TextArea(parent, width, height, onChange, onEscape)
+    local area = CreateFrame("Frame", nil, parent)
+    area:SetSize(width, height)
+    area:EnableMouse(true)
+    area:EnableMouseWheel(true)
+    Kit.Fill(area, "header")
+    local edge = Kit.Edge(area, "hairline")
+    local view = CreateFrame("ScrollFrame", nil, area)
+    view:SetPoint("TOPLEFT", area, "TOPLEFT", FIELD_INSET, -6)
+    view:SetPoint("BOTTOMRIGHT", area, "BOTTOMRIGHT", -FIELD_INSET, 6)
+    local box = CreateFrame("EditBox", nil, view)
+    box:SetMultiLine(true)
+    box:SetAutoFocus(false)
+    box:SetFontObject(fonts.body)
+    box:SetWidth(width - FIELD_INSET * 2)
+    Theme.Bind(box, "text")
+    view:SetScrollChild(box)
+    area.box = box
+
+    local locked
+    function area:SetText(text)
+        locked = nil
+        box:SetText(text)
+    end
+    function area:SetLocked(text)
+        locked = text
+        box:SetText(text)
+        box:SetFocus()
+        box:HighlightText()
+    end
+    function area:GetText()
+        return box:GetText()
+    end
+    function area:SetFocus()
+        box:SetFocus()
+    end
+    area:SetScript("OnMouseDown", function() box:SetFocus() end)
+    area:SetScript("OnMouseWheel", function(_, delta)
+        local limit = math.max(0, box:GetHeight() - view:GetHeight())
+        view:SetVerticalScroll(
+            math.max(0, math.min(limit, view:GetVerticalScroll() - delta * WHEEL_STEP)))
+    end)
+    box:SetScript("OnCursorChanged", function(_, _, y, _, cursorHeight)
+        local top, span = view:GetVerticalScroll(), view:GetHeight()
+        if -y < top then
+            view:SetVerticalScroll(-y)
+        elseif cursorHeight - y > top + span then
+            view:SetVerticalScroll(cursorHeight - y - span)
+        end
+    end)
+    box:SetScript("OnEditFocusGained", function() edge:Set("accent") end)
+    box:SetScript("OnEditFocusLost", function() edge:Set("hairline") end)
+    box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    box:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+        if onEscape then onEscape() end
+    end)
+    box:SetScript("OnTextChanged", function(self, userInput)
+        if not userInput then return end
+        if locked then
+            self:SetText(locked)
+            self:HighlightText()
+        elseif onChange then
+            onChange()
+        end
+    end)
+    return area
+end
+
+--- Creates a percentage slider with its value shown in a box to the right, 24 high.
+--- The value box updates while dragging; setter runs once, when the mouse is released.
+--- @param parent table
+--- @param width number total width, including the 42-wide value box
+--- @param min number lowest value, as a fraction (0.8 is 80%)
+--- @param max number highest value
+--- @param step number step between values
+--- @param getter fun(): number the current value
+--- @param setter fun(value: number) called with the value rounded to a step
+--- @return table frame with frame:Refresh()
+function Kit.Slider(parent, width, min, max, step, getter, setter)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetSize(width, CONTROL)
+    local well = CreateFrame("Frame", nil, row)
+    well:SetSize(SLIDER_VALUE, CONTROL - 2)
+    well:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    Kit.Fill(well, "header")
+    Kit.Edge(well, "hairline")
+    local value = Kit.Text(well, "body", "text")
+    value:SetPoint("CENTER")
+    value:SetWidth(SLIDER_VALUE - 4)
+    value:SetJustifyH("CENTER")
+
+    local slider = CreateFrame("Slider", nil, row)
+    slider:SetHeight(SLIDER_THUMB + 4)
+    slider:SetPoint("LEFT", row, "LEFT", 0, 0)
+    slider:SetPoint("RIGHT", well, "LEFT", -10, 0)
+    slider:SetOrientation("HORIZONTAL")
+    slider:SetMinMaxValues(min, max)
+    slider:SetValueStep(step)
+    local groove = slider:CreateTexture(nil, "BACKGROUND")
+    groove:SetHeight(3)
+    groove:SetPoint("LEFT", slider, "LEFT", 0, 0)
+    groove:SetPoint("RIGHT", slider, "RIGHT", 0, 0)
+    Theme.Bind(groove, "track")
+    local thumb = tinted(slider, "OVERLAY")
+    slider:SetThumbTexture(thumb)
+    thumb:SetSize(SLIDER_THUMB, SLIDER_THUMB)
+    rounded(slider, thumb, SLIDER_THUMB, "CENTER")
+    Theme.Bind(thumb, "white")
+    local filled = slider:CreateTexture(nil, "BORDER")
+    filled:SetHeight(3)
+    filled:SetPoint("LEFT", slider, "LEFT", 0, 0)
+    filled:SetPoint("RIGHT", thumb, "CENTER", 0, 0)
+    Theme.Bind(filled, "accent")
+
+    local function quantise(raw)
+        return math.floor(raw / step + 0.5) * step
+    end
+    local function show(amount)
+        value:SetText(string.format("%d%%", math.floor(amount * 100 + 0.5)))
+    end
+    slider:SetScript("OnValueChanged", function(_, raw) show(quantise(raw)) end)
+    slider:SetScript("OnMouseUp", function(self) setter(quantise(self:GetValue())) end)
+    function row:Refresh()
+        slider:SetValue(getter())
+        show(getter())
+    end
+    row:Refresh()
+    return row
+end
+
+--- Creates a quality filter square in the game's colour for that quality, with the quality's
+--- name as its tooltip. Sizes of 20 and above get the heavier border of the rule editor.
+--- @param parent table
+--- @param quality number item quality
+--- @param size number side length: 14 in a toolbar, 24 in the rule editor
+--- @param getter fun(): boolean whether the quality is selected
+--- @param onClick fun(quality: number)
+--- @return table button with button:Refresh()
+function Kit.Swatch(parent, quality, size, getter, onClick)
+    local button = CreateFrame("Button", nil, parent)
+    button:SetSize(size, size)
+    local large = size >= LARGE_SWATCH
+    local fill = button:CreateTexture(nil, "BACKGROUND")
+    fill:SetAllPoints(button)
+    local edge = Kit.Edge(button, "white", 0, large and 2 or 1)
+    function button:Refresh()
+        local on = getter() and true or false
+        Theme.Quality(fill, quality, on and 1 or 0.35)
+        edge:Set("white", on and (large and 1 or 0.4) or 0)
+    end
+    button:SetScript("OnClick", function() onClick(quality) end)
+    Kit.Tooltip(button, function()
+        return _G["ITEM_QUALITY" .. quality .. "_DESC"] or tostring(quality)
+    end)
+    button:Refresh()
+    return button
+end
+
+--- Creates a square item icon with a border in the item's quality colour.
+--- @param parent table
+--- @param size number side length: 18 in a table row, 38 in a side panel, 16 in a short list
+--- @return table frame with frame:SetItem(itemID, quality); a nil itemID shows a question mark
+function Kit.Icon(parent, size)
+    local icon = CreateFrame("Frame", nil, parent)
+    icon:SetSize(size, size)
+    Kit.Fill(icon, "well")
+    local texture = icon:CreateTexture(nil, "ARTWORK")
+    texture:SetPoint("TOPLEFT", icon, "TOPLEFT", 1, -1)
+    texture:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", -1, 1)
+    texture:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    local edge = Kit.Edge(icon, "hairline")
+    function icon:SetItem(itemID, quality)
+        texture:SetTexture((itemID and ns.ItemIcon(itemID)) or UNKNOWN_ICON)
+        edge:SetQuality(quality)
+    end
+    return icon
+end
+
+--- Creates a clipped, vertically scrolling area for content taller than its frame, with wheel
+--- scrolling and a scroll bar. Parent content to scroller.canvas and anchor it from the canvas's
+--- top; the canvas is as wide as the scroller minus a 10-wide bar gutter.
+--- @param parent table
+--- @return table frame with frame.canvas, frame:SetContentHeight(height),
+---   frame:ScrollTo(offset) (pixels from the top) and frame:Offset()
+function Kit.Scroller(parent)
+    local scroller = CreateFrame("Frame", nil, parent)
+    scroller:EnableMouseWheel(true)
+    local view = CreateFrame("ScrollFrame", nil, scroller)
+    view:SetPoint("TOPLEFT", scroller, "TOPLEFT", 0, 0)
+    view:SetPoint("BOTTOMRIGHT", scroller, "BOTTOMRIGHT", -SCROLL_GUTTER, 0)
+    local canvas = CreateFrame("Frame", nil, view)
+    canvas:SetSize(1, 1)
+    view:SetScrollChild(canvas)
+    scroller.canvas = canvas
+
+    local offset, span = 0, 1
+    local bar
+    local function paint()
+        local viewport = view:GetHeight()
+        offset = math.max(0, math.min(offset, span - viewport))
+        view:SetVerticalScroll(offset)
+        bar:Paint(viewport, span, offset)
+    end
+    bar = Kit.ScrollBar(scroller, function(fraction)
+        local target = math.floor(fraction * (span - view:GetHeight()) + 0.5)
+        if target == offset then return end
+        offset = target
+        paint()
+    end)
+    bar:SetPoint("TOPRIGHT", scroller, "TOPRIGHT", 0, 0)
+    bar:SetPoint("BOTTOMRIGHT", scroller, "BOTTOMRIGHT", 0, 0)
+    function scroller:SetContentHeight(height)
+        span = math.max(1, height)
+        canvas:SetHeight(span)
+        paint()
+    end
+    function scroller:ScrollTo(target)
+        offset = target
+        paint()
+    end
+    function scroller:Offset()
+        return offset
+    end
+    scroller:SetScript("OnMouseWheel", function(_, delta)
+        offset = offset - delta * WHEEL_STEP
+        paint()
+    end)
+    view:SetScript("OnSizeChanged", function(_, viewWidth)
+        canvas:SetWidth(viewWidth)
+        paint()
+    end)
+    return scroller
+end
+
+--- Creates a table: an optional header row over virtualised rows, with zebra striping, a wash on
+--- the selected row, wheel scrolling and a scroll bar. Anchor or size the returned frame; it
+--- shows as many rows as fit its height.
+---
+--- config fields:
+---   columns    list of column definitions, see below (required)
+---   check      true adds a checkbox column on the left for bulk actions
+---   header     false hides the header row
+---   frameless  true omits the panel fill and border, for a list inside a card
+---   rowHeight  default 29
+---   empty      text shown in the middle when there are no rows
+---   onSelect   fun(data) a left click selects the row, washes it and calls this
+---   onClick    fun(data, mouseButton): boolean called first on any left or right click; return
+---              true to stop the click from selecting the row (the quick-click modifier)
+---   onCheck    fun() called after a checkbox changes
+---   onEnter    fun(data, row) called on hover, after the item tooltip is set for a row whose
+---              data has a `link`; add lines to GameTooltip here, it is shown afterwards. With
+---              no `link`, set the tooltip's owner to `row` yourself.
+---   onLeave    fun(data, row)
+---
+--- Column fields:
+---   label    header text, shown upper-case
+---   width    fraction of the table's width; the fractions should add up to 1
+---   align    "LEFT" (default) or "RIGHT"
+---   kind     "item": icon with quality border and the name in its quality colour, read from
+---            data.itemID, data.name and data.quality.
+---            "money": value(data) returns copper (or nil for unknown), shown through Kit.Money,
+---            or a string such as the "BoP" label, shown muted.
+---            "text" (default): value(data) returns the text and optionally a colour role.
+---   value    fun(data): any, see kind
+---   role     colour role for a "text" cell when value returns none, default "text"
+---   tooltip  Kit.Tooltip source for the header cell
+---   sort     fun(a, b): boolean comparator; makes the header clickable, a second click reverses
+---
+--- Row data is any table. Selection and checkboxes identify a row by data.key, so those
+--- features need a stable `key` on every row.
+--- @param parent table
+--- @param config table
+--- @return table frame with
+---   frame:SetRows(list) (shows the list; it is sorted in place when a sort is active),
+---   frame:Render() (repaints the current rows),
+---   frame:Select(key) and frame:Selected() (the washed row; nil for none),
+---   frame:Checked() (list of ticked keys) and frame:ClearChecked(),
+---   frame:ScrollTo(index) (puts that row at the top),
+---   frame:SetEmptyText(text)
+function Kit.Table(parent, config)
+    local columns = config.columns
+    local rowHeight = config.rowHeight or ROW_HEIGHT
+    local headerHeight = config.header == false and 0 or HEADER_HEIGHT
+    local checkSpan = config.check and CHECK_SPAN or 0
+    local tbl = CreateFrame("Frame", nil, parent)
+    tbl:EnableMouseWheel(true)
+    if not config.frameless then
+        Kit.Fill(tbl, "panel")
+        Kit.Edge(tbl, "hairline")
+    end
+
+    local rows, data, lefts, spans = {}, {}, {}, {}
+    local checked, selected = {}, nil
+    local offset, visible = 0, 0
+    local sortColumn, descending
+    local header, bar, render
+
+    local empty = Kit.Text(tbl, "body", "muted")
+    empty:SetPoint("LEFT", tbl, "LEFT", 30, 0)
+    empty:SetPoint("RIGHT", tbl, "RIGHT", -30, 0)
+    empty:SetJustifyH("CENTER")
+    empty:SetWordWrap(true)
+    empty:SetText(config.empty or "")
+    empty:Hide()
+
+    local function placeCells(container, cells)
+        for index in ipairs(columns) do
+            local cell, left, span = cells[index], lefts[index] + CELL_PAD, spans[index] - CELL_PAD * 2
+            if cell.icon then
+                local used = cell.icon:GetWidth() + ICON_GAP
+                cell.icon:ClearAllPoints()
+                cell.icon:SetPoint("LEFT", container, "LEFT", left, 0)
+                left, span = left + used, span - used
+            end
+            cell.text:ClearAllPoints()
+            cell.text:SetPoint("LEFT", container, "LEFT", left, 0)
+            cell.text:SetWidth(span)
+            if cell.hotspot then
+                cell.hotspot:ClearAllPoints()
+                cell.hotspot:SetPoint("TOPLEFT", container, "TOPLEFT", lefts[index], 0)
+                cell.hotspot:SetSize(spans[index], headerHeight)
+            end
+        end
+    end
+
+    local function update(row, entry)
+        row.data = entry
+        for index, column in ipairs(columns) do
+            local cell = row.cells[index]
+            if column.kind == "item" then
+                cell.icon:SetItem(entry.itemID, entry.quality)
+                cell.text:SetText(entry.name or ("item:" .. tostring(entry.itemID)))
+                Theme.Quality(cell.text, entry.quality)
+            elseif column.kind == "money" then
+                local value = column.value(entry)
+                if type(value) == "string" then
+                    cell.text:SetText(value)
+                    Theme.Bind(cell.text, "muted")
+                else
+                    local text, role = Kit.Money(value)
+                    cell.text:SetText(text)
+                    Theme.Bind(cell.text, role)
+                end
+            else
+                local text, role = column.value(entry)
+                cell.text:SetText(text or "")
+                Theme.Bind(cell.text, role or column.role or "text")
+            end
+        end
+        row.wash:SetShown(selected ~= nil and entry.key == selected)
+        if row.check then row.check:Refresh() end
+    end
+
+    function render()
+        local total = #data
+        offset = math.max(0, math.min(offset, total - visible))
+        for slot = 1, visible do
+            local entry = data[slot + offset]
+            if entry then update(rows[slot], entry) end
+            rows[slot]:SetShown(entry ~= nil)
+        end
+        for slot = visible + 1, #rows do rows[slot]:Hide() end
+        bar:Paint(visible, total, offset)
+        empty:SetShown(total == 0)
+    end
+
+    local function calm(row)
+        row.glow:Hide()
+        if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
+        if row.hover and config.onLeave then config.onLeave(row.data, row) end
+        row.hover = false
+    end
+
+    local function createRow(slot)
+        local row = CreateFrame("Button", nil, tbl)
+        local y = -1 - headerHeight - (slot - 1) * rowHeight
+        row:SetHeight(rowHeight)
+        row:SetPoint("TOPLEFT", tbl, "TOPLEFT", 1, y)
+        row:SetPoint("TOPRIGHT", tbl, "TOPRIGHT", -SCROLL_GUTTER, y)
+        if slot % 2 == 0 then Kit.Fill(row, "zebra") end
+        row.wash = Kit.Fill(row, "wash", nil, "BORDER")
+        row.glow = Kit.Fill(row, "hover", nil, "BORDER")
+        row.glow:Hide()
+        row.cells = {}
+        for index, column in ipairs(columns) do
+            local cell = {}
+            if column.kind == "item" then
+                cell.icon = Kit.Icon(row, rowHeight - 11)
+                cell.text = Kit.Text(row, "item")
+            else
+                cell.text = Kit.Text(row, "body", column.role)
+            end
+            cell.text:SetJustifyH(column.align or "LEFT")
+            row.cells[index] = cell
+        end
+        if config.check then
+            row.check = Kit.Check(row,
+                function() return row.data ~= nil and checked[row.data.key] end,
+                function()
+                    local key = row.data.key
+                    checked[key] = not checked[key] or nil
+                    row.check:Refresh()
+                    if config.onCheck then config.onCheck() end
+                end)
+            row.check:SetPoint("LEFT", row, "LEFT", CELL_PAD, 0)
+        end
+        row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        row:SetScript("OnClick", function(self, button)
+            if config.onClick and config.onClick(self.data, button) then return end
+            if button ~= "LeftButton" or not config.onSelect then return end
+            selected = self.data.key
+            render()
+            config.onSelect(self.data)
+        end)
+        row:SetScript("OnEnter", function(self)
+            self.hover = true
+            self.glow:Show()
+            if self.data.link then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetHyperlink(self.data.link)
+            end
+            if config.onEnter then config.onEnter(self.data, self) end
+            if GameTooltip:IsOwned(self) then GameTooltip:Show() end
+        end)
+        row:SetScript("OnLeave", calm)
+        row:SetScript("OnHide", calm)
+        placeCells(row, row.cells)
+        return row
+    end
+
+    local function fit()
+        local width, height = tbl:GetSize()
+        if width == 0 then return end
+        local inner = width - 1 - SCROLL_GUTTER - checkSpan
+        local x = checkSpan
+        for index, column in ipairs(columns) do
+            lefts[index] = x
+            spans[index] = math.floor(inner * column.width)
+            x = x + spans[index]
+        end
+        if header then placeCells(header, header.cells) end
+        for _, row in ipairs(rows) do placeCells(row, row.cells) end
+        visible = math.max(0, math.floor((height - headerHeight - 2) / rowHeight))
+        for slot = #rows + 1, visible do rows[slot] = createRow(slot) end
+    end
+
+    local function sortRows()
+        if not sortColumn then return end
+        local compare = sortColumn.sort
+        table.sort(data, function(a, b)
+            if descending then return compare(b, a) end
+            return compare(a, b)
+        end)
+    end
+
+    if headerHeight > 0 then
+        header = CreateFrame("Frame", nil, tbl)
+        header:SetPoint("TOPLEFT", tbl, "TOPLEFT", 1, -1)
+        header:SetPoint("TOPRIGHT", tbl, "TOPRIGHT", -SCROLL_GUTTER, -1)
+        header:SetHeight(headerHeight)
+        Kit.Rule(header, "BOTTOM", "hairline")
+        header.cells = {}
+        for index, column in ipairs(columns) do
+            local cell = { text = Kit.Text(header, "label", "muted") }
+            cell.text:SetJustifyH(column.align or "LEFT")
+            cell.text:SetText((column.label or ""):upper())
+            if column.tooltip or column.sort then
+                cell.hotspot = CreateFrame("Button", nil, header)
+                if column.tooltip then Kit.Tooltip(cell.hotspot, column.tooltip) end
+            end
+            if column.sort then
+                cell.hotspot:SetScript("OnClick", function()
+                    if sortColumn == column then
+                        descending = not descending
+                    else
+                        sortColumn, descending = column, false
+                    end
+                    for other, definition in ipairs(columns) do
+                        Theme.Bind(header.cells[other].text,
+                            definition == sortColumn and "accent" or "muted")
+                    end
+                    sortRows()
+                    render()
+                end)
+            end
+            header.cells[index] = cell
+        end
+    end
+
+    bar = Kit.ScrollBar(tbl, function(fraction)
+        local target = math.floor(fraction * (#data - visible) + 0.5)
+        if target == offset then return end
+        offset = target
+        render()
+    end)
+    bar:SetPoint("TOPRIGHT", tbl, "TOPRIGHT", -2, -headerHeight - 3)
+    bar:SetPoint("BOTTOMRIGHT", tbl, "BOTTOMRIGHT", -2, 3)
+
+    function tbl:SetRows(list)
+        data = list
+        if visible == 0 then fit() end
+        sortRows()
+        render()
+    end
+    function tbl:Render()
+        render()
+    end
+    function tbl:Select(key)
+        selected = key
+        render()
+    end
+    function tbl:Selected()
+        return selected
+    end
+    function tbl:Checked()
+        local keys = {}
+        for key in pairs(checked) do keys[#keys + 1] = key end
+        return keys
+    end
+    function tbl:ClearChecked()
+        checked = {}
+        render()
+    end
+    function tbl:ScrollTo(index)
+        offset = index - 1
+        render()
+    end
+    function tbl:SetEmptyText(text)
+        empty:SetText(text)
+    end
+    tbl:SetScript("OnMouseWheel", function(_, delta)
+        offset = offset - delta
+        render()
+    end)
+    tbl:SetScript("OnSizeChanged", function()
+        fit()
+        render()
+    end)
+    return tbl
+end
+
+--- Creates a panel with a hairline border and, when a title is given, a heading band with the
+--- title in upper-case condensed accent text. A card can stack rows: each row added sits under
+--- the previous one with a hairline between them, and the card's height follows its rows.
+--- Without rows, size the card yourself and build inside card.body.
+--- @param parent table
+--- @param title string|nil heading text; nil gives a plain panel, such as a side panel
+--- @param width number|nil sets the card's width; rows that wrap text need it before they are made
+--- @return table frame with frame.body (the area under the heading, inside the border),
+---   frame.edge (see Kit.Edge, for an accent border on an open card), frame.title (font string,
+---   when a title was given), frame:Add(row) (row is a frame parented to frame.body with its
+---   height set) and frame:Layout() (restacks after a row is shown, hidden or changes height)
+function Kit.Card(parent, title, width)
+    local card = CreateFrame("Frame", nil, parent)
+    if width then card:SetWidth(width) end
+    Kit.Fill(card, "panel")
+    card.edge = Kit.Edge(card, "hairline")
+    local top = 1
+    if title then
+        local band = CreateFrame("Frame", nil, card)
+        band:SetPoint("TOPLEFT", card, "TOPLEFT", 1, -1)
+        band:SetPoint("TOPRIGHT", card, "TOPRIGHT", -1, -1)
+        band:SetHeight(CARD_HEADING)
+        Kit.Fill(band, "header")
+        Kit.Rule(band, "BOTTOM", "hairline")
+        card.title = Kit.Text(band, "heading", "accent")
+        card.title:SetPoint("LEFT", band, "LEFT", CARD_PAD, 0)
+        card.title:SetPoint("RIGHT", band, "RIGHT", -CARD_PAD, 0)
+        card.title:SetText(title:upper())
+        top = top + CARD_HEADING
+    end
+    card.body = CreateFrame("Frame", nil, card)
+    card.body:SetPoint("TOPLEFT", card, "TOPLEFT", 1, -top)
+    card.body:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -1, 1)
+
+    local rows, dividers = {}, {}
+    function card:Layout()
+        local y = 0
+        for index, row in ipairs(rows) do
+            if row:IsShown() then
+                row:ClearAllPoints()
+                row:SetPoint("TOPLEFT", self.body, "TOPLEFT", 0, -y)
+                row:SetPoint("TOPRIGHT", self.body, "TOPRIGHT", 0, -y)
+                dividers[index]:SetShown(y > 0)
+                y = y + row:GetHeight()
+            end
+        end
+        self:SetHeight(top + y + 1)
+    end
+    function card:Add(row)
+        rows[#rows + 1] = row
+        dividers[#rows] = Kit.Rule(row, "TOP", "hairline")
+        self:Layout()
+    end
+    return card
+end
+
+--- Creates the row every setting uses: the label, with optional help text under it, on the
+--- left and one control on the right. The row is at least 38 high and grows with its help text.
+--- Parent it to card.body and pass it to card:Add.
+--- @param parent table
+--- @param width number the row's width: the card's width minus 2 for its border
+--- @param label string names the setting
+--- @param help string|nil secondary text under the label; it wraps
+--- @param control table|nil frame placed at the right edge; its width must be final. It is
+---   reparented to the row.
+--- @return table frame with frame.label, frame.help, frame.control and frame:SetHelp(text),
+---   which replaces the help text and resizes the row (call card:Layout() afterwards)
+function Kit.SettingRow(parent, width, label, help, control)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetWidth(width)
+    local textWidth = width - CARD_PAD * 2
+    if control then
+        control:SetParent(row)
+        control:ClearAllPoints()
+        control:SetPoint("RIGHT", row, "RIGHT", -CARD_PAD, 0)
+        textWidth = textWidth - control:GetWidth() - SETTING_GAP
+    end
+    row.control = control
+    row.label = Kit.Text(row, "body", "text")
+    row.label:SetWidth(textWidth)
+    row.label:SetText(label)
+    row.help = Kit.Text(row, "small", "secondary")
+    row.help:SetWidth(textWidth)
+    row.help:SetWordWrap(true)
+    row.help:SetSpacing(2)
+    row.help:SetPoint("TOPLEFT", row.label, "BOTTOMLEFT", 0, -2)
+    function row:SetHelp(text)
+        self.help:SetText(text or "")
+        local block = math.ceil(self.label:GetStringHeight())
+        if text then block = block + 2 + math.ceil(self.help:GetStringHeight()) end
+        self:SetHeight(math.max(SETTING_MIN, block + 12))
+        self.label:ClearAllPoints()
+        self.label:SetPoint("TOPLEFT", self, "TOPLEFT", CARD_PAD,
+            -math.floor((self:GetHeight() - block) / 2))
+    end
+    row:SetHelp(help)
+    return row
+end
+
+--- Creates a side-panel fact: a secondary label on the left, a value on the right and a hairline
+--- under them, 27 high. Anchor its left and right edges.
+--- @param parent table
+--- @param label string
+--- @return table frame with frame.label, frame.value and frame:SetValue(text, role); role
+---   defaults to "text"
+function Kit.Stat(parent, label)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetHeight(STAT_HEIGHT)
+    Kit.Rule(row, "BOTTOM", "hairline")
+    row.label = Kit.Text(row, "body", "secondary")
+    row.label:SetPoint("LEFT", row, "LEFT", 0, 0)
+    row.label:SetPoint("RIGHT", row, "CENTER", 0, 0)
+    row.label:SetText(label)
+    row.value = Kit.Text(row, "body", "text")
+    row.value:SetPoint("LEFT", row, "CENTER", 0, 0)
+    row.value:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    row.value:SetJustifyH("RIGHT")
+    function row:SetValue(text, role)
+        self.value:SetText(text)
+        Theme.Bind(self.value, role or "text")
+    end
+    return row
+end

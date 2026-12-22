@@ -1,0 +1,3 @@
+local addonName, ns = ...
+local Workbench, Storage, Profiles = ns.Workbench, ns.Storage, ns.Profiles
+local Theme, Kit = Workbench.Theme, Workbench.Kit

@@ -1096,7 +1096,11 @@ local function buildOptions(parent)
     sourceDrop:SetHeight(M.rowH)
     local sourceHelp = addSetting(optionsPage, window, sourceDrop, ns.L.SETTING_PRICE_SOURCE,
         ns.L.SETTING_PRICE_SOURCE_HELP)
+    local workbenchSwitch = UI.Switch(canvas, ns.L.SETTING_WORKBENCH,
+        function() return Storage.account.workbench end,
+        UI.UseWorkbench)
     optionsPage.syncSource = function()
+        workbenchSwitch.Apply()
         local found = ns.Prices.Sources()[1] ~= nil
         sourceDrop:SetEnabled(found)
         sourceHelp:SetText(found and ns.L.SETTING_PRICE_SOURCE_HELP or ns.L.PRICE_SOURCE_NONE)
@@ -1119,6 +1123,7 @@ local function buildOptions(parent)
             Storage.account.minimap.hide = not on
             ns.Minimap.SetShown(on)
         end))
+    addSetting(optionsPage, window, workbenchSwitch, nil, ns.L.SETTING_WORKBENCH_HELP)
 
     optionsPage.syncSource()
     syncProfiles()

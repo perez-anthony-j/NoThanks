@@ -27,10 +27,14 @@ SlashCmdList.NOTHANKS = function(message)
     command = (command or ""):lower()
     if command == "" then
         UI.Toggle()
+    elseif command == "new" or command == "old" then
+        UI.UseWorkbench(command == "new")
     elseif command == "dev" then
         devCommand(argument)
     else
         ns.Print("/nothanks, /noty, /nt — open the window")
+        ns.Print("/nothanks new — use the new window (preview)")
+        ns.Print("/nothanks old — use the current window")
         ns.Print("/nothanks dev add|remove <itemID> — seed the blacklist for testing")
     end
 end
