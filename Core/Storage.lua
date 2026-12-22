@@ -13,6 +13,7 @@ local ACCOUNT_DEFAULTS = {
     windowScale = 1.0,
     lootWindow = "WEEK",
     priceSource = "auto",
+    theme = "ember",
     profiles = "table",
     minimap = "table",
     rules = "table",
@@ -199,6 +200,13 @@ function Storage.Remove(itemID)
     if not key or not Storage.character.blacklist[key] then return false end
     Storage.character.blacklist[key] = nil
     return true
+end
+
+--- Puts an item's blacklist entry back to an earlier state.
+--- @param itemID number|string
+--- @param record table|nil the entry to store; nil takes the item off the blacklist
+function Storage.RestoreBlacklist(itemID, record)
+    Storage.character.blacklist[Storage.Key(itemID)] = record
 end
 
 function Storage.AddWhitelist(rule, itemID)

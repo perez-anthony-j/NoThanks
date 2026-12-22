@@ -1,5 +1,5 @@
 local addonName, ns = ...
-local Storage, AutoLoot, Loot, UI = ns.Storage, ns.AutoLoot, ns.Loot, ns.UI
+local Storage, AutoLoot, Loot, Workbench = ns.Storage, ns.AutoLoot, ns.Loot, ns.Workbench
 local Button = ns.Minimap
 
 local function devCommand(argument)
@@ -26,7 +26,7 @@ SlashCmdList.NOTHANKS = function(message)
     local command, argument = (message or ""):match("^(%S*)%s*(.-)$")
     command = (command or ""):lower()
     if command == "" then
-        UI.Toggle()
+        Workbench.Toggle()
     elseif command == "dev" then
         devCommand(argument)
     else
@@ -60,6 +60,6 @@ bootstrap:SetScript("OnEvent", function(self, event, loaded)
     Button.Initialise()
     Loot.Initialise()
     AutoLoot.Initialise()
-    UI.RegisterOptions()
+    Workbench.RegisterOptions()
     ns.Resync()
 end)

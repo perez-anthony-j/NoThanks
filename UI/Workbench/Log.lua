@@ -1,0 +1,66 @@
+local addonName, ns = ...
+local Workbench, Storage = ns.Workbench, ns.Storage
+local Kit = Workbench.Kit
+
+local STATUS_HEIGHT = 24
+local STATUS_GAP = 10
+
+local status, list, watch
+
+local function cause(row)
+    if row.by == "blacklist" then return ns.L.LOG_BLACKLIST end
+    return row.label
+end
+
+local function action(row)
+    return Kit.Outcome(row.action)
+end
+
+local function when(row)
+    return Kit.Ago(row.at)
+end
+
+Workbench.RegisterPage("log", {
+    build = function(parent)
+        status = Kit.Text(parent, "body", "secondary")
+        status:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+        status:SetSize(Workbench.Metrics.width, STATUS_HEIGHT)
+
+        list = Kit.Table(parent, {
+            columns = {
+                { label = ns.L.COL_ITEM, width = 0.30, kind = "item" },
+                {
+                    label = ns.L.LOG_COL_CAUSE, width = 0.42, value = cause, role = "secondary",
+                    style = "item",
+                },
+                { label = ns.L.LOG_COL_ACTION, width = 0.16, value = action },
+                { label = ns.L.LOG_COL_WHEN, width = 0.12, align = "RIGHT", value = when, role = "muted" },
+            },
+            empty = ns.L.LOG_EMPTY,
+        })
+        list:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -(STATUS_HEIGHT + STATUS_GAP))
+        list:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
+
+        watch = Kit.ItemWatch(parent)
+    end,
+    refresh = function()
+        local rows = {}
+        watch:Reset()
+        for index, entry in ipairs(Storage.Log()) do
+            local name, link, quality = ns.ItemInfo(entry.itemID)
+            if not name then watch:Await(entry.itemID) end
+            rows[index] = {
+                itemID = entry.itemID,
+                name = name,
+                quality = quality,
+                link = ns.ItemLink(entry.itemID, link),
+                by = entry.by,
+                label = entry.label,
+                action = entry.action,
+                at = entry.at,
+            }
+        end
+        status:SetText(Kit.Count("LOG_COUNT", #rows))
+        list:SetRows(rows)
+    end,
+})
