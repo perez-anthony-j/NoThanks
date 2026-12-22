@@ -81,12 +81,12 @@ function Prices.SetSource(key)
 end
 
 function Prices.Auction(itemID, link)
-    local source = Prices.Active()
-    if not source then return nil end
     local now = GetTime()
     local key = link or itemID
     local cached = auctionCache[key]
     if cached and (now - cached.at) < CACHE_TTL then return cached.value end
+    local source = Prices.Active()
+    if not source then return nil end
     local ok, value = pcall(source.price, itemID, link)
     value = ok and plain(value) or nil
     if type(value) ~= "number" or value <= 0 then value = nil end

@@ -130,11 +130,12 @@ Epic items and quest items are never destroyed.
 
 - **Loot** lists what you have picked up, most recent first, with the vendor price and,
   when Auctionator, AuctionMaster, Auctioneer or TradeSkillMaster is installed, the
-  auction price. `No data` means the price is not known yet. `BoP` in the auction column means the item is Bind
-  on Pickup and cannot be auctioned. A search box and a quality filter narrow the
-  list. **Show items from** limits it to this session, the last 7 days (the default), or
-  the full history, which holds up to 500 items. **Clear history** asks first, then
-  empties the list and leaves the rest alone. An item you blacklist moves to the next tab.
+  auction price. `No data` means the price is not known yet. In the auction column,
+  `BoP` means the item is Bind on Pickup and `Quest` means it is a quest item; neither
+  can be auctioned. A search box and a quality filter narrow the list. **Show items
+  from** limits it to this session, the last 7 days (the default), or the full history,
+  which holds up to 500 items. **Clear history** asks first, then empties the list and
+  leaves the rest alone. An item you blacklist moves to the next tab.
 - **Blacklist** lists the items you named by hand, and how many times each was skipped.
 - **Rules** holds your rules, in the order they run.
 - **Log** is the last 500 decisions on this character: what acted, what it did, when.

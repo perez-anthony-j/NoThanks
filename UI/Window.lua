@@ -607,7 +607,8 @@ local function buildScroller(parent, width, top, height, onScroll)
     page.scroll:SetScrollChild(page.canvas)
 
     page.bar = UI.ScrollBar(page.panel, function(fraction)
-        scrollTo(math.floor(fraction * (page.span - page.scroll:GetHeight()) + 0.5))
+        local target = math.floor(fraction * (page.span - page.scroll:GetHeight()) + 0.5)
+        if target ~= page.offset then scrollTo(target) end
     end)
     return page
 end
