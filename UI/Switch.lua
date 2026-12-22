@@ -4,9 +4,6 @@ local UI, Storage, Workbench = ns.UI, ns.Storage, ns.Workbench
 local POPUPS = {
     "NOTHANKS_CLEAR_HISTORY",
     "NOTHANKS_DELETE_RULE",
-    "NOTHANKS_WB_CLEAR_HISTORY",
-    "NOTHANKS_WB_DELETE_RULE",
-    "NOTHANKS_WB_UNSAVED_RULE",
 }
 
 local current = { Toggle = UI.Toggle, Open = UI.Open, Refresh = UI.Refresh }

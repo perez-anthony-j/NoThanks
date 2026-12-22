@@ -133,13 +133,11 @@ local function showDetail(page)
         page.auction:SetValue(Kit.Money(auction))
     end
     local last = page.auction
-    if page.source then
-        local source = Prices.Active()
-        page.source:SetShown(source ~= nil)
-        if source then
-            page.source:SetValue(source.label)
-            last = page.source
-        end
+    local source = Prices.Active()
+    page.source:SetShown(source ~= nil)
+    if source then
+        page.source:SetValue(source.label)
+        last = page.source
     end
     page.action:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -PANEL_GAP)
     page.hint:SetText(string.format(ns.L[page.spec.quickHint],
@@ -290,21 +288,20 @@ local function buildFooter(page, parent, width)
     page.clear:SetPoint("LEFT", page.bulk, "RIGHT", 0, 0)
 
     if not spec.history then return end
-    StaticPopupDialogs.NOTHANKS_WB_CLEAR_HISTORY = {
-        text = ns.L.CLEAR_HISTORY_CONFIRM,
-        button1 = ACCEPT,
-        button2 = CANCEL,
-        whileDead = 1,
-        hideOnEscape = 1,
-        timeout = 0,
-        OnAccept = function()
-            History.Clear()
-            Items.ClearSelection()
-            Workbench.Refresh()
-        end,
-    }
-    page.clearHistory = Kit.Button(parent, ns.L.CLEAR_HISTORY,
-        function() StaticPopup_Show("NOTHANKS_WB_CLEAR_HISTORY") end, "link")
+    page.clearHistory = Kit.Button(parent, ns.L.CLEAR_HISTORY, function()
+        Kit.Dialog({
+            heading = ns.L.CLEAR_HISTORY,
+            body = ns.L.CLEAR_HISTORY_CONFIRM,
+            confirm = ns.L.CLEAR_HISTORY,
+            variant = "danger",
+            onConfirm = function()
+                History.Clear()
+                Items.ClearSelection()
+                Workbench.Refresh()
+            end,
+            dismiss = CANCEL,
+        })
+    end, "link")
     page.clearHistory:SetPoint("RIGHT", parent, "BOTTOMLEFT", width, middle)
 end
 
@@ -354,11 +351,9 @@ local function buildPanel(page, parent)
     page.count = stat(ns.L[spec.countLabel])
     page.vendor = stat(ns.L.COL_VENDOR)
     page.auction = stat(ns.L.COL_AUCTION)
-    if spec.history then
-        page.source = stat(ns.L.SETTING_PRICE_SOURCE)
-        page.source.label:SetPoint("RIGHT", page.source, "CENTER", SOURCE_SHIFT, 0)
-        page.source.value:SetPoint("LEFT", page.source, "CENTER", SOURCE_SHIFT, 0)
-    end
+    page.source = stat(ns.L.SETTING_PRICE_SOURCE)
+    page.source.label:SetPoint("RIGHT", page.source, "CENTER", SOURCE_SHIFT, 0)
+    page.source.value:SetPoint("LEFT", page.source, "CENTER", SOURCE_SHIFT, 0)
 
     page.action = Kit.Button(detail, actionLabel(spec, 0),
         function() act(page, { page.list:Selected() }) end, spec.actionVariant, inner)

@@ -43,7 +43,7 @@ local controls = {}
 
 local function section(column, title)
     local card = Kit.Card(scroller.canvas, title, CARD_WIDTH)
-    card.rows, card.open = {}, true
+    card.rows, card.settings, card.open = {}, {}, true
     local toggle = CreateFrame("Button", nil, card.title:GetParent())
     toggle:SetAllPoints(card.title:GetParent())
     local glow = Kit.Fill(toggle, "hover", nil, "ARTWORK")
@@ -85,7 +85,9 @@ end
 
 local function setting(card, label, help, control)
     controls[#controls + 1] = control
-    return add(card, Kit.SettingRow(card.body, CARD_WIDTH - 2, label, help, control))
+    local row = add(card, Kit.SettingRow(card.body, CARD_WIDTH - 2, label, help, control))
+    card.settings[#card.settings + 1] = row
+    return row
 end
 
 local function quickAddHelp()
@@ -167,8 +169,7 @@ local function build(parent)
             return "auto"
         end,
         ns.Prices.SetSource)
-    sourceRow = add(window, Kit.SettingRow(window.body, CARD_WIDTH - 2,
-        ns.L.SETTING_PRICE_SOURCE, ns.L.SETTING_PRICE_SOURCE_HELP, source))
+    sourceRow = setting(window, ns.L.SETTING_PRICE_SOURCE, ns.L.SETTING_PRICE_SOURCE_HELP, source)
     setting(window, ns.L.SETTING_THEME, nil, Kit.Dropdown(window.body, DROPDOWN,
         Theme.Choices(), Theme.Get, Theme.Set))
     setting(window, ns.L.SETTING_SCALE, nil, Kit.Slider(window.body, SLIDER,
@@ -224,10 +225,11 @@ local function refresh()
     for index, column in ipairs(columns) do
         local y = 0
         for _, card in ipairs(column) do
-            card:Layout()
             card:ClearAllPoints()
             card:SetPoint("TOPLEFT", scroller.canvas, "TOPLEFT",
                 (index - 1) * (CARD_WIDTH + Workbench.Metrics.gap), -y)
+            for _, row in ipairs(card.settings) do row:Fit() end
+            card:Layout()
             y = y + card:GetHeight() + CARD_GAP
         end
         span = math.max(span, y - CARD_GAP)

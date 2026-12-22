@@ -7,6 +7,8 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 local ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local LENS = "Interface\\Common\\UI-Searchbox-Icon"
 local UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
+local WINDOW_NAME = "NoThanksWorkbench"
+local DIALOG_NAME = "NoThanksWorkbenchDialog"
 
 local FONTS = {
     body = { "Barlow-Regular", 11 },
@@ -43,6 +45,7 @@ local BUTTON_STYLES = {
     plain = { edge = "hairline", ink = "text", font = "body", glow = 0.06 },
     danger = { edge = "badEdge", ink = "bad", font = "body", glow = 0.06 },
     link = { ink = "secondary", lit = "accent", font = "body", glow = 0 },
+    solid = { fill = "accent", ink = "onAccent", font = "body", glow = 0.15 },
 }
 local BUTTON_PAD = 11
 local ICON_BUTTON = 21
@@ -72,6 +75,13 @@ local CARD_PAD = 11
 local SETTING_MIN = 38
 local SETTING_GAP = 13
 local STAT_HEIGHT = 27
+local DIALOG_WIDTH = 360
+local DIALOG_PAD = 16
+local DIALOG_GAP = 8
+local DIALOG_FOOT = 16
+local DIALOG_LEVEL = 100
+local DIALOG_VARIANTS = { primary = "solid", danger = "danger" }
+local SCRIM_ALPHA = 0.8
 local MINUTE_SPAN = 60
 local HOUR_SPAN = 60 * 60
 local DAY_SPAN = 24 * 60 * 60
@@ -262,7 +272,9 @@ end
 --- Creates a text button, 24 high.
 --- Variants: "primary" (accent fill, upper-case condensed label), "outline" (accent border,
 --- upper-case condensed label), "accent" (accent border, body font), "plain" (hairline border),
---- "danger" (red border and label), "link" (no border, secondary text that turns accent on hover).
+--- "danger" (red border and label), "link" (no border, secondary text that turns accent on hover),
+--- "solid" (accent fill, body font; the main button of a Kit.Dialog, where it sits beside a
+--- "plain" button).
 --- The button sizes itself to its label unless a width is given. Call SetHeight(29) for the large
 --- side-panel size. A disabled button still fires OnEnter, so Kit.Tooltip can explain why.
 --- @param parent table
@@ -1350,8 +1362,11 @@ end
 --- @param help string|nil secondary text under the label; it wraps
 --- @param control table|nil frame placed at the right edge; its width must be final. It is
 ---   reparented to the row.
---- @return table frame with frame.label, frame.help, frame.control and frame:SetHelp(text),
----   which replaces the help text and resizes the row (call card:Layout() afterwards)
+--- @return table frame with frame.label, frame.help, frame.control, frame:SetHelp(text), which
+---   replaces the help text and resizes the row, and frame:Fit(), which measures the label and
+---   help text again and resizes the row. The row is measured once when it is made, before it
+---   has a place in a card; call Fit on every row when the page refreshes. Call card:Layout()
+---   after either.
 function Kit.SettingRow(parent, width, label, help, control)
     local row = CreateFrame("Frame", nil, parent)
     row:SetWidth(width)
@@ -1372,14 +1387,18 @@ function Kit.SettingRow(parent, width, label, help, control)
     row.help:SetWordWrap(true)
     row.help:SetSpacing(2)
     row.help:SetPoint("TOPLEFT", row.label, "BOTTOMLEFT", 0, -2)
-    function row:SetHelp(text)
-        self.help:SetText(text or "")
+    function row:Fit()
         local block = math.ceil(self.label:GetStringHeight())
-        if text then block = block + 2 + math.ceil(self.help:GetStringHeight()) end
+        if help then block = block + 2 + math.ceil(self.help:GetStringHeight()) end
         self:SetHeight(math.max(SETTING_MIN, block + 12))
         self.label:ClearAllPoints()
         self.label:SetPoint("TOPLEFT", self, "TOPLEFT", CARD_PAD,
             -math.floor((self:GetHeight() - block) / 2))
+    end
+    function row:SetHelp(text)
+        help = text
+        self.help:SetText(text or "")
+        self:Fit()
     end
     row:SetHelp(help)
     return row
@@ -1408,4 +1427,112 @@ function Kit.Stat(parent, label)
         Theme.Bind(self.value, role or "text")
     end
     return row
+end
+
+local dialog
+
+local function escapeCloses(from, to)
+    for index, name in ipairs(UISpecialFrames) do
+        if name == from then UISpecialFrames[index] = to end
+    end
+end
+
+local function buildDialog()
+    dialog = CreateFrame("Frame", DIALOG_NAME, _G[WINDOW_NAME])
+    dialog:SetAllPoints()
+    dialog:EnableMouse(true)
+    dialog:EnableMouseWheel(true)
+    dialog:Hide()
+    Kit.Fill(dialog, "header", SCRIM_ALPHA)
+    dialog:SetScript("OnMouseWheel", function() end)
+    dialog:SetScript("OnShow", function() escapeCloses(WINDOW_NAME, DIALOG_NAME) end)
+    dialog:SetScript("OnHide", function(self)
+        escapeCloses(DIALOG_NAME, WINDOW_NAME)
+        self:Hide()
+    end)
+
+    local panel = CreateFrame("Frame", nil, dialog)
+    panel:SetWidth(DIALOG_WIDTH)
+    panel:SetPoint("CENTER")
+    panel:EnableMouse(true)
+    Kit.Fill(panel, "panel")
+    Kit.Edge(panel, "frame")
+    local rule = Kit.Rule(panel, "TOP", "accent")
+    rule:SetHeight(2)
+    rule:SetDrawLayer("BORDER", 1)
+    dialog.panel = panel
+
+    local textWidth = DIALOG_WIDTH - DIALOG_PAD * 2
+    dialog.heading = Kit.Text(panel, "heading", "accent")
+    dialog.heading:SetPoint("TOPLEFT", panel, "TOPLEFT", DIALOG_PAD, -DIALOG_PAD)
+    dialog.heading:SetWidth(textWidth)
+    dialog.body = Kit.Text(panel, "body", "secondary")
+    dialog.body:SetPoint("TOPLEFT", dialog.heading, "BOTTOMLEFT", 0, -DIALOG_GAP)
+    dialog.body:SetWidth(textWidth)
+    dialog.body:SetWordWrap(true)
+    dialog.body:SetSpacing(2)
+
+    local function choose(callback)
+        return function()
+            local run = dialog.config[callback]
+            dialog:Hide()
+            if run then run() end
+        end
+    end
+    dialog.mains = {}
+    for variant, style in pairs(DIALOG_VARIANTS) do
+        local main = Kit.Button(panel, "", choose("onConfirm"), style)
+        main:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -DIALOG_PAD, DIALOG_PAD)
+        dialog.mains[variant] = main
+    end
+    dialog.other = Kit.Button(panel, "", choose("onDismiss"))
+end
+
+--- Shows the Workbench's confirmation dialog: a panel centred over the window with a heading, a
+--- wrapping body line and two buttons, the main one on the right. The rest of the window is
+--- dimmed and takes no clicks or wheel input until the dialog closes. There is one dialog; it
+--- can only be shown while the window is.
+--- A click on either button closes the dialog and then runs that button's callback. Escape
+--- closes the dialog, runs neither callback and leaves the window open. The dialog also closes
+--- when the window is hidden, and through Kit.CloseDialog.
+---
+--- config fields:
+---   heading    short title, shown upper-case
+---   body       one sentence or two in secondary text
+---   confirm    label of the main button
+---   variant    look of the main button: "primary" (accent fill) or "danger" (red border and
+---              label). Both use the body font, like the other button.
+---   onConfirm  fun() called after a click on the main button
+---   enabled    false disables the main button; default true
+---   dismiss    label of the other button, which uses the "plain" variant
+---   onDismiss  fun()|nil called after a click on the other button
+--- @param config table
+function Kit.Dialog(config)
+    if not dialog then buildDialog() end
+    dialog.config = config
+    dialog.heading:SetText(config.heading:upper())
+    dialog.body:SetText(config.body)
+    for variant, button in pairs(dialog.mains) do button:SetShown(variant == config.variant) end
+    local main = dialog.mains[config.variant]
+    main:SetText(config.confirm)
+    main:SetEnabled(config.enabled ~= false)
+    dialog.other:SetText(config.dismiss)
+    dialog.other:ClearAllPoints()
+    dialog.other:SetPoint("RIGHT", main, "LEFT", -DIALOG_GAP, 0)
+    dialog.panel:SetHeight(DIALOG_PAD * 2 + math.ceil(dialog.heading:GetStringHeight())
+        + DIALOG_GAP + math.ceil(dialog.body:GetStringHeight()) + DIALOG_FOOT + CONTROL)
+
+    local focus = GetCurrentKeyBoardFocus()
+    local owner = focus
+    while owner and owner ~= dialog:GetParent() do owner = owner:GetParent() end
+    if owner then focus:ClearFocus() end
+
+    dialog:SetFrameStrata("FULLSCREEN_DIALOG")
+    dialog:SetFrameLevel(DIALOG_LEVEL)
+    dialog:Show()
+end
+
+--- Closes the confirmation dialog, if it is open, without running either button's callback.
+function Kit.CloseDialog()
+    if dialog then dialog:Hide() end
 end

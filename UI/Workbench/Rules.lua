@@ -3,8 +3,6 @@ local Workbench, Storage, Filter = ns.Workbench, ns.Storage, ns.Filter
 local Theme, Kit = Workbench.Theme, Workbench.Kit
 
 local QUALITIES = { 0, 1, 2, 3, 4 }
-local DELETE_POPUP = "NOTHANKS_WB_DELETE_RULE"
-local UNSAVED_POPUP = "NOTHANKS_WB_UNSAVED_RULE"
 local NEW = "new"
 local PREVIEW_DELAY = 0.25
 local PREVIEW_ROWS = 8
@@ -41,7 +39,7 @@ local MATCH_ROW = 20
 local ACTION_WIDTH = 46
 local AGO_WIDTH = 38
 
-local state = { conflicts = {}, previewQueued = false }
+local state = { conflicts = {}, previewQueued = false, collapsed = false }
 local draft = { quality = {}, intent = "skip", mode = "test", scoped = false }
 local editor, side = {}, {}
 local cards, previewRows, whitelistRows, matchRows = {}, { shown = 0 }, { shown = 0 }, {}
@@ -259,7 +257,7 @@ local function layoutCards()
     if emptyText:IsShown() then place(emptyText, EMPTY_HEIGHT) end
     for _, card in ipairs(cards) do
         if card:IsShown() then
-            local open = card.rule.id == state.editing
+            local open = card.rule.id == state.editing and not state.collapsed
             place(card, HEAD + (open and editor.frame:GetHeight() or 0))
         end
     end
@@ -419,6 +417,7 @@ local function paintSide()
     end
     for index = #entries + 1, #matchRows do matchRows[index]:Hide() end
     side.list:SetHeight(math.max(1, #entries * MATCH_ROW))
+    side.list:SetShown(#entries > 0)
     side.action:SetText(shared or "")
     if shared then Theme.Bind(side.action, sharedRole) end
     side.exempt:SetText(string.format(ns.L.RULE_LOG_HINT, bindingClick()))
@@ -438,7 +437,7 @@ local function move(card, delta)
     Workbench.Refresh()
 end
 
-local openEditor
+local openEditor, saveRule, refresh
 
 local function openTarget(target)
     local rule = target ~= NEW and Storage.Rule(target) or nil
@@ -450,9 +449,20 @@ local function requestEditor(target)
     if not (state.editing and draftChanged()) then return openTarget(target) end
     state.pending = target
     local editing = state.editing ~= NEW and Storage.Rule(state.editing)
-    StaticPopup_Show(UNSAVED_POPUP, editing
-        and string.format(ns.L.RULE_UNSAVED_CONFIRM, Storage.RuleLabel(editing))
-        or ns.L.RULE_UNSAVED_NEW)
+    Kit.Dialog({
+        heading = ns.L.RULE_UNSAVED_HEADING,
+        body = editing and string.format(ns.L.RULE_UNSAVED_BODY, Storage.RuleLabel(editing))
+            or ns.L.RULE_UNSAVED_BODY_NEW,
+        confirm = ns.L.RULE_UNSAVED_SAVE,
+        variant = "primary",
+        enabled = editor.save:IsEnabled(),
+        onConfirm = function()
+            saveRule()
+            openTarget(state.pending)
+        end,
+        dismiss = ns.L.RULE_UNSAVED_DISCARD,
+        onDismiss = function() openTarget(state.pending) end,
+    })
 end
 
 local function createCard(rule)
@@ -501,8 +511,9 @@ local function createCard(rule)
     card.scope:SetJustifyH("RIGHT")
 
     head:SetScript("OnClick", function()
-        if state.selected == card.rule.id and state.editing == card.rule.id then return end
-        requestEditor(card.rule.id)
+        if state.editing ~= card.rule.id then return requestEditor(card.rule.id) end
+        state.collapsed = not state.collapsed
+        refresh()
     end)
     head:SetScript("OnEnter", function(self)
         self.glow:Show()
@@ -555,7 +566,7 @@ local function paintCard(card, index, rule, total)
     card.switch:Refresh()
 end
 
-local function refresh()
+function refresh()
     local rules = Storage.Rules()
     state.conflicts = Filter.Conflicts()
     local host = state.editing == NEW and newCard or nil
@@ -566,14 +577,14 @@ local function refresh()
         if rule.id == state.editing then host = card end
     end
     for index = #rules + 1, #cards do cards[index]:Hide() end
-    if not host then state.editing = nil end
+    if not host then state.editing, state.collapsed = nil, false end
     newCard:SetShown(state.editing == NEW)
     emptyText:SetShown(#rules == 0 and state.editing ~= NEW)
     local listed = 0
     for _ in pairs(Storage.Blacklist()) do listed = listed + 1 end
     blacklistCard.number:SetText(#rules + 1)
     blacklistCard.count:SetText(string.format(ns.L.STATUS_ALL, listed))
-    editor.frame:SetShown(host ~= nil)
+    editor.frame:SetShown(host ~= nil and not state.collapsed)
     if host then
         editor.frame:SetParent(host)
         editor.frame:ClearAllPoints()
@@ -590,6 +601,7 @@ end
 
 function openEditor(rule)
     state.editing = rule and rule.id or NEW
+    state.collapsed = false
     wipe(draft.quality)
     if rule and rule.quality then
         for quality in pairs(rule.quality) do draft.quality[quality] = true end
@@ -613,7 +625,7 @@ function openEditor(rule)
     end
 end
 
-local function saveRule()
+function saveRule()
     local rule = draftRule()
     local editing = state.editing ~= NEW and Storage.Rule(state.editing)
     if editing then
@@ -727,16 +739,25 @@ local function buildEditor()
     editor.remove = Kit.Button(foot, ns.L.RULE_DELETE, function()
         local rule = Storage.Rule(state.editing)
         state.deleting = rule.id
-        StaticPopup_Show(DELETE_POPUP, Storage.RuleLabel(rule))
+        Kit.Dialog({
+            heading = ns.L.RULE_DELETE_HEADING,
+            body = string.format(ns.L.RULE_DELETE_CONFIRM, Storage.RuleLabel(rule)),
+            confirm = ns.L.RULE_DELETE,
+            variant = "danger",
+            onConfirm = function()
+                if state.editing == state.deleting then state.editing = nil end
+                if state.selected == state.deleting then state.selected = nil end
+                Storage.DeleteRule(state.deleting)
+                ns.Resync()
+                Workbench.Refresh()
+            end,
+            dismiss = ns.L.RULE_CANCEL,
+        })
     end, "danger")
     editor.remove:SetPoint("LEFT", foot, "LEFT", PAD, 0)
-    editor.save = Kit.Button(foot, ns.L.RULE_SAVE, function()
-        StaticPopup_Hide(UNSAVED_POPUP)
-        saveRule()
-    end, "primary")
+    editor.save = Kit.Button(foot, ns.L.RULE_SAVE, saveRule, "primary")
     editor.save:SetPoint("RIGHT", foot, "RIGHT", -PAD, 0)
     local cancel = Kit.Button(foot, ns.L.RULE_CANCEL, function()
-        StaticPopup_Hide(UNSAVED_POPUP)
         state.editing = nil
         refresh()
     end)
@@ -816,40 +837,6 @@ local function build(parent)
     local metrics = Workbench.Metrics
     cardWidth = metrics.width - metrics.gap - metrics.side - 2
     columnWidth = math.floor((cardWidth - 2 - PAD * 3) / 2)
-
-    StaticPopupDialogs[DELETE_POPUP] = {
-        text = ns.L.RULE_DELETE_CONFIRM,
-        button1 = ACCEPT,
-        button2 = CANCEL,
-        whileDead = 1,
-        hideOnEscape = 1,
-        timeout = 0,
-        OnAccept = function()
-            StaticPopup_Hide(UNSAVED_POPUP)
-            if state.editing == state.deleting then state.editing = nil end
-            if state.selected == state.deleting then state.selected = nil end
-            Storage.DeleteRule(state.deleting)
-            ns.Resync()
-            Workbench.Refresh()
-        end,
-    }
-    StaticPopupDialogs[UNSAVED_POPUP] = {
-        text = "%s",
-        button1 = ns.L.RULE_UNSAVED_SAVE,
-        button2 = CANCEL,
-        button3 = ns.L.RULE_UNSAVED_DISCARD,
-        whileDead = 1,
-        hideOnEscape = 1,
-        timeout = 0,
-        OnShow = function(dialog)
-            dialog:GetButton1():SetEnabled(editor.save:IsEnabled())
-        end,
-        OnAccept = function()
-            saveRule()
-            openTarget(state.pending)
-        end,
-        OnAlt = function() openTarget(state.pending) end,
-    }
 
     local order = Kit.Text(parent, "body", "secondary")
     order:SetPoint("LEFT", parent, "TOPLEFT", 0, -STRIP / 2)

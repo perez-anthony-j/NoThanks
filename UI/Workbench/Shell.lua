@@ -6,6 +6,7 @@ local FRAME_NAME = "NoThanksWorkbench"
 local ART = "Interface\\AddOns\\NoThanks\\Media\\header.tga"
 local WIDTH = 784
 local HEIGHT = 512
+local BASE_SCALE = 1.2
 local HEADER = 45
 local PAD = 13
 local ART_WIDTH = 448
@@ -39,6 +40,7 @@ local frame, body
 local current = "loot"
 
 local function leavePage()
+    Kit.CloseDialog()
     local leave = pages[current].leave
     if leave then leave() end
 end
@@ -151,7 +153,7 @@ local function build()
     frame = CreateFrame("Frame", FRAME_NAME, UIParent)
     frame:SetSize(WIDTH, HEIGHT)
     frame:SetPoint("CENTER")
-    frame:SetScale(Storage.account.windowScale)
+    frame:SetScale(BASE_SCALE * Storage.account.windowScale)
     frame:SetFrameStrata("HIGH")
     frame:SetToplevel(true)
     frame:SetMovable(true)
@@ -168,7 +170,7 @@ local function build()
     body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(1 + PAD), 1 + PAD)
 
     frame:SetScript("OnShow", function()
-        if frame:GetScale() ~= Storage.account.windowScale then
+        if frame:GetScale() ~= BASE_SCALE * Storage.account.windowScale then
             Workbench.SetScale(Storage.account.windowScale)
         end
         showPage(current)
@@ -221,14 +223,15 @@ function Workbench.Hide()
 end
 
 --- Saves the window scale and applies it, keeping the window's centre where it is. The window
---- applies the saved scale this way each time it is shown.
+--- applies the saved scale this way each time it is shown. The frame is drawn at 1.2 times the
+--- saved scale, so 100% is 941 by 614 screen units.
 --- @param value number scale, 1 is 100%
 function Workbench.SetScale(value)
     Storage.account.windowScale = value
     if not frame then return end
     local x, y = frame:GetCenter()
-    local previous = frame:GetScale()
-    frame:SetScale(value)
+    local previous, scale = frame:GetScale(), BASE_SCALE * value
+    frame:SetScale(scale)
     frame:ClearAllPoints()
-    frame:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x * previous / value, y * previous / value)
+    frame:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x * previous / scale, y * previous / scale)
 end
