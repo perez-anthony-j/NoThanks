@@ -91,14 +91,23 @@ local function blockText(block, style, role, text)
     return line
 end
 
+--- Tells whether an import is under review, between pressing Review and importing or going back.
+--- @return boolean reviewing
 function ProfilePanels.Reviewing()
     return review ~= nil
 end
 
+--- Drops the import under review without importing anything.
 function ProfilePanels.Abandon()
     review = nil
 end
 
+--- Creates the saved profiles block: a name field with a Save button, and the list of saved
+--- profiles with an Apply and a Delete button each.
+--- @param parent table
+--- @param width number
+--- @return table frame with frame:Refresh(), which lists the saved profiles and sets the frame's
+---   height
 function ProfilePanels.BuildProfiles(parent, width)
     local block = CreateFrame("Frame", nil, parent)
     block:SetWidth(width)
@@ -175,6 +184,12 @@ function ProfilePanels.BuildProfiles(parent, width)
     return block
 end
 
+--- Creates the export and import block: the Export and Import buttons, the text box they open
+--- and the Review button, which reads the pasted string and starts the review.
+--- @param parent table
+--- @param width number
+--- @return table frame with frame:Refresh(), which enables Export while there is something to
+---   export and sets the frame's height
 function ProfilePanels.BuildTransfer(parent, width)
     local block = CreateFrame("Frame", nil, parent)
     block:SetWidth(width)
@@ -241,6 +256,12 @@ function ProfilePanels.BuildTransfer(parent, width)
     return block
 end
 
+--- Creates the import review page: the list of the parts of the import under review with a
+--- checkbox each, the select all and select none buttons, a summary and the Import and Back
+--- buttons. It fills parent and starts hidden.
+--- @param parent table
+--- @return table frame with frame:Refresh(), which shows the import under review; call it only
+---   while ProfilePanels.Reviewing()
 function ProfilePanels.BuildReview(parent)
     local page = CreateFrame("Frame", nil, parent)
     page:SetAllPoints(parent)

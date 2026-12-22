@@ -12,3 +12,5 @@ bump: minor
   Click a column header to sort and click it again to reverse the order.
 - Adding items to the blacklist or removing them shows a short message with an **Undo**
   button.
+- Clicking the minimap button with either mouse button now opens the window. Right-click
+  no longer opens the options.

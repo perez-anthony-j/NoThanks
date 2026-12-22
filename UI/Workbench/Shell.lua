@@ -2,7 +2,7 @@ local addonName, ns = ...
 local Workbench, Storage = ns.Workbench, ns.Storage
 local Theme, Kit = Workbench.Theme, Workbench.Kit
 
-local FRAME_NAME = "NoThanksWorkbench"
+local FRAME_NAME = Workbench.FRAME_NAME
 local ART = "Interface\\AddOns\\NoThanks\\Media\\header.tga"
 local WIDTH = 784
 local HEIGHT = 512

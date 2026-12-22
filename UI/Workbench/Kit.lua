@@ -7,7 +7,7 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 local ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local LENS = "Interface\\Common\\UI-Searchbox-Icon"
 local UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
-local WINDOW_NAME = "NoThanksWorkbench"
+local WINDOW_NAME = Workbench.FRAME_NAME
 local DIALOG_NAME = "NoThanksWorkbenchDialog"
 local SORT_ROWS = 4
 local SORT_GAP = 5
@@ -380,6 +380,16 @@ function Kit.Money(copper)
     if type(copper) ~= "number" then return ns.L.PRICE_UNKNOWN, "muted" end
     if copper <= 0 then return ns.L.PRICE_NONE, "muted" end
     return Coins(copper), "text"
+end
+
+--- Names what was done with an item, the way the log shows it.
+--- @param action string "destroy", "flag" or "skip"
+--- @return string text "Destroyed", "Flagged" or "Skipped"
+--- @return string role color role of the text
+function Kit.Outcome(action)
+    if action == "destroy" then return ns.L.RULE_ACTION_DESTROY, "bad" end
+    if action == "flag" then return ns.L.RULE_ACTION_FLAG, "secondary" end
+    return ns.L.RULE_ACTION_SKIP, "text"
 end
 
 --- Formats a timestamp as the time elapsed since then ("just now", "5m ago", "3h ago", "2d ago").
@@ -856,9 +866,9 @@ local function field(parent, width, placeholder, onChange, reject, search)
     box:SetScript("OnEditFocusLost", function(self) self.focused = false; paint() end)
     box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     box:SetScript("OnEscapePressed", function(self)
-        self:SetText("")
+        if search then self:SetText("") end
         self:ClearFocus()
-        onChange()
+        if search then onChange() end
     end)
     box:SetScript("OnTextChanged", function(self, userInput)
         if userInput and reject then
@@ -878,7 +888,8 @@ local function field(parent, width, placeholder, onChange, reject, search)
 end
 
 --- Creates a one-line text or number field, 24 high, with a placeholder and a clear button
---- that shows while the field has text. Escape empties it. The text is drawn in the game font.
+--- that shows while the field has text. Escape releases focus and keeps the text. The text is
+--- drawn in the game font.
 --- It is an EditBox: use GetText, SetText, SetNumeric, SetMaxLetters (48 by default) and
 --- SetJustifyH directly. Setting the text from code does not call onChange.
 --- @param parent table
@@ -892,7 +903,8 @@ function Kit.Input(parent, width, placeholder, onChange, reject)
     return field(parent, width, placeholder, onChange, reject, false)
 end
 
---- Creates a search field: a Kit.Input with a magnifier.
+--- Creates a search field: a Kit.Input with a magnifier. Escape empties it, releases focus and
+--- calls onChange.
 --- @param parent table
 --- @param width number
 --- @param placeholder string|nil shown while the field is empty

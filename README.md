@@ -277,3 +277,5 @@ and packages it.
 ## License
 
 GPL-3.0-or-later. See `LICENSE`.
+
+The bundled Barlow fonts are under the SIL Open Font License 1.1. See `Media/Fonts/OFL.txt`.

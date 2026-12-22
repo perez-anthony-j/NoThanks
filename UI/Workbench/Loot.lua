@@ -148,8 +148,7 @@ local function showDetail(page)
         last = page.source
     end
     page.action:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -PANEL_GAP)
-    page.hint:SetText(string.format(ns.L[page.spec.quickHint],
-        ns.L["QUICKADD_" .. Storage.account.quickAddBinding]))
+    page.hint:SetText(string.format(ns.L[page.spec.quickHint], Items.QuickLabel()))
     if not page.rule then return end
     local match = Filter.Deciding(entry.itemID)
     if match then
@@ -250,6 +249,13 @@ function Items.QuickBinding(button)
     return IsControlKeyDown()
 end
 
+--- Names the quick-click the player chose in the options, for hints ("Shift-click").
+--- @return string label
+function Items.QuickLabel()
+    return ns.L["QUICKADD_" .. Storage.account.quickAddBinding]
+end
+
+--- Unticks every row and scrolls back to the first row on every items page.
 function Items.ClearSelection()
     for _, page in ipairs(pages) do
         page.list:ClearChecked()
@@ -263,7 +269,14 @@ local function act(page, keys)
         before[key] = blacklist[key] or false
         page.spec.act(key)
     end
-    Items.ClearSelection()
+    local selected = page.list:Selected()
+    if before[selected] ~= nil then
+        page.slot = 1
+        for _, entry in ipairs(page.entries) do
+            if entry.key == selected then break end
+            if before[entry.key] == nil then page.slot = page.slot + 1 end
+        end
+    end
     ns.Resync()
     Workbench.Refresh()
     local title = Kit.Count("COUNT_ITEMS", #keys)
@@ -556,8 +569,10 @@ local function refresh(page)
     end
     page.list:SetRows(page.entries)
     if not selectedEntry(page) then
-        page.list:Select(page.entries[1] and page.entries[1].key)
+        local entry = page.entries[math.min(page.slot or 1, #page.entries)]
+        page.list:Select(entry and entry.key)
     end
+    page.slot = nil
     if filtering() then
         page.status:SetText(string.format(ns.L.STATUS_FILTERED, #page.entries, page.total))
     else
@@ -608,7 +623,10 @@ Workbench.RegisterPage("loot", Items.Page({
     source = Storage.History,
     lists = looted,
     count = function(record) return record.count end,
-    before = function(a, b) return a.seen > b.seen end,
+    before = function(a, b)
+        if a.seen == b.seen then return a.key < b.key end
+        return a.seen > b.seen
+    end,
     empty = function()
         local window = Storage.account.lootWindow
         if window ~= "ALL" and next(Storage.History()) ~= nil then

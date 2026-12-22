@@ -80,8 +80,7 @@ local function setting(card, label, help, control)
 end
 
 local function quickAddHelp()
-    return string.format(ns.L.SETTING_QUICKADD_HELP,
-        ns.L["QUICKADD_" .. Storage.account.quickAddBinding])
+    return string.format(ns.L.SETTING_QUICKADD_HELP, Workbench.Items.QuickLabel())
 end
 
 local function sourceChoices()

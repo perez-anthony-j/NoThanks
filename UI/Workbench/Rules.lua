@@ -44,10 +44,6 @@ local cards, previewRows, whitelistRows, matchRows = {}, { shown = 0 }, { shown 
 local scroller, newCard, blacklistCard, emptyText
 local cardWidth, columnWidth
 
-local function bindingClick()
-    return ns.L["QUICKADD_" .. Storage.account.quickAddBinding]
-end
-
 local function selectedRule()
     return state.selected and Storage.Rule(state.selected)
 end
@@ -296,9 +292,7 @@ end
 
 local function actionText(rule, entry)
     if rule.whitelist[Storage.Key(entry.itemID)] then return ns.L.RULE_ACTION_EXEMPT, "muted" end
-    if entry.action == "destroy" then return ns.L.RULE_ACTION_DESTROY, "bad" end
-    if entry.action == "flag" then return ns.L.RULE_ACTION_FLAG, "secondary" end
-    return ns.L.RULE_ACTION_SKIP, "text"
+    return Kit.Outcome(entry.action)
 end
 
 local function warningText(conflict)
@@ -376,7 +370,7 @@ local function matchRow(index)
         local exempt = rule.whitelist[Storage.Key(self.itemID)] ~= nil
         local r, g, b = Theme.Color("accent")
         local hint = exempt and ns.L.RULE_EXEMPT_UNDO or ns.L.RULE_EXEMPT_ADD
-        GameTooltip:AddLine(string.format(hint, bindingClick()), r, g, b, true)
+        GameTooltip:AddLine(string.format(hint, Workbench.Items.QuickLabel()), r, g, b, true)
         GameTooltip:Show()
     end)
     row:SetScript("OnLeave", calm)
@@ -424,7 +418,7 @@ local function paintSide()
     side.list:SetShown(#entries > 0)
     side.action:SetText(shared or "")
     if shared then Theme.Bind(side.action, sharedRole) end
-    side.exempt:SetText(string.format(ns.L.RULE_LOG_HINT, bindingClick()))
+    side.exempt:SetText(string.format(ns.L.RULE_LOG_HINT, Workbench.Items.QuickLabel()))
     side.exempt:SetShown(#entries > 0)
     if total == 0 then
         side.count:SetText(ns.L.RULE_LOG_EMPTY)
@@ -587,10 +581,8 @@ function refresh()
     if not host then state.editing, state.collapsed = nil, false end
     newCard:SetShown(state.editing == NEW)
     emptyText:SetShown(#rules == 0 and state.editing ~= NEW)
-    local listed = 0
-    for _ in pairs(Storage.Blacklist()) do listed = listed + 1 end
     blacklistCard.number:SetText(#rules + 1)
-    blacklistCard.count:SetText(Kit.Count("COUNT_ITEMS", listed))
+    blacklistCard.count:SetText(Kit.Count("COUNT_ITEMS", Workbench.Items.TabTotal("blacklist")))
     editor.frame:SetShown(host ~= nil and not state.collapsed)
     if host then
         editor.frame:SetParent(host)

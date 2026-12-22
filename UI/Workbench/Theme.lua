@@ -2,7 +2,7 @@ local addonName, ns = ...
 local Storage = ns.Storage
 
 local Theme, Kit = {}, {}
-ns.Workbench = { Theme = Theme, Kit = Kit }
+ns.Workbench.Theme, ns.Workbench.Kit = Theme, Kit
 
 local DEFAULT = "ember"
 local WARM = "FFECC8"

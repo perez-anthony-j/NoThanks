@@ -13,9 +13,7 @@ local function cause(row)
 end
 
 local function action(row)
-    if row.action == "destroy" then return ns.L.RULE_ACTION_DESTROY, "bad" end
-    if row.action == "flag" then return ns.L.RULE_ACTION_FLAG, "secondary" end
-    return ns.L.RULE_ACTION_SKIP, "text"
+    return Kit.Outcome(row.action)
 end
 
 local function when(row)
